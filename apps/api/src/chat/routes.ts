@@ -1,0 +1,100 @@
+import { ERROR_MESSAGES, SendMessageSchema, type SendMessageInput } from '@lens/shared';
+import { Router } from 'express';
+import { getAuthUser, requireAuth } from '../auth/requireAuth.js';
+import { askDailyLimiter, askMinuteLimiter } from '../http/rateLimits.js';
+import { parseUuidParam, validateBody } from '../http/validate.js';
+import { logger } from '../log.js';
+import {
+  assertConversationExists,
+  createConversation,
+  deleteConversation,
+  getConversationDetail,
+  listConversations,
+  runChatTurn,
+} from './service.js';
+import { initSse } from './sse.js';
+
+export interface ChatRouterOptions {
+  llmBaseUrlOverride?: string;
+  llmApiKeyOverride?: string;
+}
+
+export function createConversationsRouter(options: ChatRouterOptions = {}): Router {
+  const router = Router();
+  router.use(requireAuth);
+
+  router.get('/', async (req, res) => {
+    const user = getAuthUser(req);
+    const items = await listConversations(user.id);
+    res.status(200).json(items);
+  });
+
+  router.post('/', async (req, res) => {
+    const user = getAuthUser(req);
+    const created = await createConversation(user.id);
+    res.status(201).json(created);
+  });
+
+  router.get('/:id', async (req, res) => {
+    const user = getAuthUser(req);
+    const convId = parseUuidParam(req.params.id);
+    const detail = await getConversationDetail(user.id, convId);
+    res.status(200).json(detail);
+  });
+
+  router.delete('/:id', async (req, res) => {
+    const user = getAuthUser(req);
+    const convId = parseUuidParam(req.params.id);
+    await deleteConversation(user.id, convId);
+    res.status(204).end();
+  });
+
+  router.post(
+    '/:id/messages',
+    askMinuteLimiter,
+    askDailyLimiter,
+    validateBody(SendMessageSchema),
+    async (req, res) => {
+      const user = getAuthUser(req);
+      const convId = parseUuidParam(req.params.id);
+      const body = req.body as SendMessageInput;
+
+      await assertConversationExists(user.id, convId);
+
+      const sse = initSse(res);
+      const abortController = new AbortController();
+
+      req.on('close', () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      try {
+        await runChatTurn({
+          userId: user.id,
+          conversationId: convId,
+          content: body.content,
+          documentIds: body.documentIds,
+          signal: abortController.signal,
+          sendEvent: sse.send,
+          llmBaseUrlOverride: options.llmBaseUrlOverride,
+          llmApiKeyOverride: options.llmApiKeyOverride,
+        });
+      } catch (err) {
+        logger.error(
+          { errName: err instanceof Error ? err.name : 'UnknownError' },
+          'Chat stream error',
+        );
+        sse.send('error', {
+          code: 'INTERNAL',
+          message: ERROR_MESSAGES.INTERNAL,
+        });
+      } finally {
+        sse.close();
+      }
+    },
+  );
+
+  return router;
+}

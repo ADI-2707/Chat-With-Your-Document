@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { createAccountRouter } from './account/routes.js';
 import { createAuthRouter } from './auth/routes.js';
+import { createConversationsRouter } from './chat/routes.js';
 import { getAppPool } from './db/client.js';
 import { createDocumentsRouter } from './documents/routes.js';
 import { errorHandler } from './http/errors.js';
@@ -12,6 +13,8 @@ import { httpLogger } from './log.js';
 
 export interface AppDependencies {
   getModelStatus?: () => { embedderLoaded: boolean; rerankerLoaded: boolean };
+  llmBaseUrlOverride?: string;
+  llmApiKeyOverride?: string;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
@@ -50,6 +53,13 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   app.use('/auth', createAuthRouter());
   app.use('/documents', createDocumentsRouter());
+  app.use(
+    '/conversations',
+    createConversationsRouter({
+      llmBaseUrlOverride: deps.llmBaseUrlOverride,
+      llmApiKeyOverride: deps.llmApiKeyOverride,
+    }),
+  );
   app.use('/account', createAccountRouter());
 
   app.use(errorHandler);

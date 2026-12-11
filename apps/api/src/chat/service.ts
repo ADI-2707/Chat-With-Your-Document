@@ -1,0 +1,434 @@
+import { performance } from 'node:perf_hooks';
+import {
+  ERROR_MESSAGES,
+  type CitationDto,
+  type ConversationDetail,
+  type ConversationSummary,
+  type MessageDto,
+  type SseFinalEvent,
+  type SseSourceItem,
+} from '@lens/shared';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { withUser } from '../db/client.js';
+import { citations, conversations, documents, messages } from '../db/schema.js';
+import { AppError } from '../http/errors.js';
+import { logger } from '../log.js';
+import { verifyGeneratedAnswer } from '../rag/citations.js';
+import { evaluateEvidenceGate } from '../rag/gate.js';
+import { streamLlmAnswer } from '../rag/generate.js';
+import { buildRagPrompt, type PromptHistoryTurn } from '../rag/prompt.js';
+import { rerankCandidates } from '../rag/rerank.js';
+import { buildRetrievalQuery, retrieveCandidates } from '../rag/retrieve.js';
+
+export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+  return withUser(userId, async (tx) => {
+    const rows = await tx
+      .select()
+      .from(conversations)
+      .where(eq(conversations.userId, userId))
+      .orderBy(desc(conversations.updatedAt));
+
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  });
+}
+
+export async function createConversation(userId: string): Promise<{ id: string }> {
+  return withUser(userId, async (tx) => {
+    const [created] = await tx
+      .insert(conversations)
+      .values({ userId })
+      .returning({ id: conversations.id });
+    if (!created) {
+      throw new AppError(500, 'INTERNAL', ERROR_MESSAGES.INTERNAL);
+    }
+    return created;
+  });
+}
+
+export async function getConversationDetail(
+  userId: string,
+  conversationId: string,
+): Promise<ConversationDetail> {
+  return withUser(userId, async (tx) => {
+    const [conv] = await tx
+      .select()
+      .from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+      .limit(1);
+
+    if (!conv) {
+      throw new AppError(404, 'NOT_FOUND', ERROR_MESSAGES.NOT_FOUND);
+    }
+
+    const msgRows = await tx
+      .select()
+      .from(messages)
+      .where(and(eq(messages.conversationId, conv.id), eq(messages.userId, userId)))
+      .orderBy(asc(messages.createdAt));
+
+    const msgIds = msgRows.map((m) => m.id);
+    const citationByMsg = new Map<string, CitationDto[]>();
+
+    if (msgIds.length > 0) {
+      const citRows = await tx
+        .select({
+          id: citations.id,
+          messageId: citations.messageId,
+          marker: citations.marker,
+          documentId: citations.documentId,
+          versionId: citations.versionId,
+          chunkId: citations.chunkId,
+          documentTitle: citations.documentTitle,
+          versionNo: citations.versionNo,
+          pageFrom: citations.pageFrom,
+          pageTo: citations.pageTo,
+          snippet: citations.snippet,
+          currentVersionId: documents.currentVersionId,
+        })
+        .from(citations)
+        .leftJoin(documents, eq(citations.documentId, documents.id))
+        .where(and(eq(citations.userId, userId), inArray(citations.messageId, msgIds)))
+        .orderBy(asc(citations.marker));
+
+      for (const row of citRows) {
+        const list = citationByMsg.get(row.messageId) ?? [];
+        const superseded = Boolean(
+          row.documentId &&
+          row.versionId &&
+          row.currentVersionId &&
+          row.currentVersionId !== row.versionId,
+        );
+        list.push({
+          id: row.id,
+          marker: row.marker,
+          documentId: row.documentId,
+          versionId: row.versionId,
+          chunkId: row.chunkId,
+          documentTitle: row.documentTitle,
+          versionNo: row.versionNo,
+          pageFrom: row.pageFrom,
+          pageTo: row.pageTo,
+          snippet: row.snippet,
+          superseded,
+        });
+        citationByMsg.set(row.messageId, list);
+      }
+    }
+
+    const mappedMessages: MessageDto[] = msgRows.map((m) => ({
+      id: m.id,
+      role: m.role,
+      kind: m.kind,
+      content: m.content,
+      scopeDocumentIds: m.scopeDocumentIds,
+      citations: citationByMsg.get(m.id) ?? [],
+      createdAt: m.createdAt.toISOString(),
+    }));
+
+    return {
+      conversation: {
+        id: conv.id,
+        title: conv.title,
+        createdAt: conv.createdAt.toISOString(),
+        updatedAt: conv.updatedAt.toISOString(),
+      },
+      messages: mappedMessages,
+    };
+  });
+}
+
+export async function deleteConversation(userId: string, conversationId: string): Promise<void> {
+  await withUser(userId, async (tx) => {
+    const deleted = await tx
+      .delete(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+      .returning({ id: conversations.id });
+    if (deleted.length === 0) {
+      throw new AppError(404, 'NOT_FOUND', ERROR_MESSAGES.NOT_FOUND);
+    }
+  });
+}
+
+export async function assertConversationExists(
+  userId: string,
+  conversationId: string,
+): Promise<void> {
+  const exists = await withUser(userId, async (tx) => {
+    const rows = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+      .limit(1);
+    return rows.length > 0;
+  });
+  if (!exists) {
+    throw new AppError(404, 'NOT_FOUND', ERROR_MESSAGES.NOT_FOUND);
+  }
+}
+
+export async function runChatTurn(params: {
+  userId: string;
+  conversationId: string;
+  content: string;
+  documentIds?: string[];
+  signal?: AbortSignal;
+  sendEvent: (event: string, data: unknown) => void;
+  llmBaseUrlOverride?: string;
+  llmApiKeyOverride?: string;
+}): Promise<SseFinalEvent | null> {
+  const startMs = performance.now();
+
+  const context = await withUser(params.userId, async (tx) => {
+    const [conv] = await tx
+      .select()
+      .from(conversations)
+      .where(
+        and(eq(conversations.id, params.conversationId), eq(conversations.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!conv) {
+      throw new AppError(404, 'NOT_FOUND', ERROR_MESSAGES.NOT_FOUND);
+    }
+
+    const priorMsgs = await tx
+      .select({
+        role: messages.role,
+        content: messages.content,
+        kind: messages.kind,
+      })
+      .from(messages)
+      .where(and(eq(messages.conversationId, conv.id), eq(messages.userId, params.userId)))
+      .orderBy(asc(messages.createdAt));
+
+    if (priorMsgs.length === 0 && conv.title === 'New conversation') {
+      await tx
+        .update(conversations)
+        .set({ title: params.content.slice(0, 60), updatedAt: new Date() })
+        .where(and(eq(conversations.id, conv.id), eq(conversations.userId, params.userId)));
+    } else {
+      await tx
+        .update(conversations)
+        .set({ updatedAt: new Date() })
+        .where(and(eq(conversations.id, conv.id), eq(conversations.userId, params.userId)));
+    }
+
+    await tx.insert(messages).values({
+      userId: params.userId,
+      conversationId: conv.id,
+      role: 'user',
+      content: params.content,
+      scopeDocumentIds: params.documentIds ?? null,
+    });
+
+    const usableHistory: PromptHistoryTurn[] = priorMsgs
+      .filter((m) => m.kind !== 'redacted')
+      .slice(-4)
+      .map((m) => ({
+        role: m.role,
+        content: m.content,
+      }));
+
+    const previousUser = [...priorMsgs].reverse().find((m) => m.role === 'user')?.content;
+    return { history: usableHistory, previousUser };
+  });
+
+  params.sendEvent('status', { stage: 'searching' });
+
+  const retrievalQuery = buildRetrievalQuery(params.content, context.previousUser);
+  const retrieved = await retrieveCandidates({
+    userId: params.userId,
+    query: retrievalQuery,
+    scopeDocumentIds: params.documentIds,
+  });
+
+  params.sendEvent('status', { stage: 'reading' });
+
+  const scored = await rerankCandidates(retrievalQuery, retrieved.candidates);
+  const gate = evaluateEvidenceGate({
+    hasReadyDocuments: retrieved.hasReadyDocuments,
+    scoredCandidates: scored,
+  });
+
+  logger.info(
+    {
+      userId: params.userId,
+      conversationId: params.conversationId,
+      candidateCount: retrieved.candidates.length,
+      bestRerankScore: Math.round(gate.bestScore * 1000) / 1000,
+      gatePass: gate.pass,
+    },
+    'RAG retrieval and gate completed',
+  );
+
+  if (!gate.pass) {
+    const refusalContent =
+      gate.reason === 'no_documents'
+        ? 'Upload a document to start asking questions.'
+        : "I couldn't find this in your documents.";
+
+    const saved = await withUser(params.userId, async (tx) => {
+      const [msg] = await tx
+        .insert(messages)
+        .values({
+          userId: params.userId,
+          conversationId: params.conversationId,
+          role: 'assistant',
+          kind: 'not_found',
+          content: refusalContent,
+          scopeDocumentIds: params.documentIds ?? null,
+        })
+        .returning({ id: messages.id });
+      return msg;
+    });
+
+    const finalPayload: SseFinalEvent = {
+      messageId: saved?.id ?? params.conversationId,
+      kind: 'not_found',
+      content: refusalContent,
+      citations: [],
+      unverifiedSentences: [],
+      closestPassages: gate.closestPassages,
+      reason: gate.reason,
+    };
+    params.sendEvent('final', finalPayload);
+    return finalPayload;
+  }
+
+  const prompt = await buildRagPrompt({
+    question: params.content,
+    candidates: gate.selected,
+    history: context.history,
+  });
+
+  const sourceItems: SseSourceItem[] = prompt.includedSources.map((s) => ({
+    marker: s.marker,
+    documentId: s.candidate.documentId,
+    title: s.candidate.documentTitle,
+    versionNo: s.candidate.versionNo,
+    pageFrom: s.candidate.pageFrom,
+    pageTo: s.candidate.pageTo,
+    snippet: s.candidate.content.slice(0, 400),
+  }));
+  params.sendEvent('sources', sourceItems);
+  params.sendEvent('status', { stage: 'writing' });
+
+  const llmStart = performance.now();
+  const generated = await streamLlmAnswer({
+    messages: prompt.messages,
+    sources: prompt.includedSources,
+    signal: params.signal,
+    onToken: (t) => params.sendEvent('token', { t }),
+    llmBaseUrlOverride: params.llmBaseUrlOverride,
+    llmApiKeyOverride: params.llmApiKeyOverride,
+  });
+
+  if (generated.aborted) {
+    return null;
+  }
+
+  const verified = verifyGeneratedAnswer({
+    rawText: generated.text,
+    sources: prompt.includedSources,
+    initialMode: generated.mode,
+  });
+
+  if (verified.invalidMarkerCount > 0) {
+    logger.warn(
+      { invalidMarkerCount: verified.invalidMarkerCount },
+      'Removed invalid citation markers from model output',
+    );
+  }
+
+  const savedResult = await withUser(params.userId, async (tx) => {
+    const [msg] = await tx
+      .insert(messages)
+      .values({
+        userId: params.userId,
+        conversationId: params.conversationId,
+        role: 'assistant',
+        kind: verified.kind,
+        content: verified.content,
+        scopeDocumentIds: params.documentIds ?? null,
+      })
+      .returning({ id: messages.id });
+
+    if (!msg) {
+      throw new AppError(500, 'INTERNAL', ERROR_MESSAGES.INTERNAL);
+    }
+
+    const insertedCitations: CitationDto[] = [];
+    if (verified.citations.length > 0) {
+      const rows = await tx
+        .insert(citations)
+        .values(
+          verified.citations.map((c) => ({
+            userId: params.userId,
+            messageId: msg.id,
+            marker: c.marker,
+            documentId: c.documentId,
+            versionId: c.versionId,
+            chunkId: c.chunkId,
+            documentTitle: c.documentTitle,
+            versionNo: c.versionNo,
+            pageFrom: c.pageFrom,
+            pageTo: c.pageTo,
+            snippet: c.snippet,
+          })),
+        )
+        .returning();
+
+      for (const row of rows) {
+        insertedCitations.push({
+          id: row.id,
+          marker: row.marker,
+          documentId: row.documentId,
+          versionId: row.versionId,
+          chunkId: row.chunkId,
+          documentTitle: row.documentTitle,
+          versionNo: row.versionNo,
+          pageFrom: row.pageFrom,
+          pageTo: row.pageTo,
+          snippet: row.snippet,
+          superseded: false,
+        });
+      }
+    }
+
+    return { messageId: msg.id, citations: insertedCitations };
+  });
+
+  logger.info(
+    {
+      userId: params.userId,
+      conversationId: params.conversationId,
+      kind: verified.kind,
+      citationCount: savedResult.citations.length,
+      llmMs: Math.round(performance.now() - llmStart),
+      totalMs: Math.round(performance.now() - startMs),
+    },
+    'Chat turn completed',
+  );
+
+  const finalPayload: SseFinalEvent = {
+    messageId: savedResult.messageId,
+    kind: verified.kind,
+    content: verified.content,
+    citations: savedResult.citations,
+    unverifiedSentences: verified.unverifiedSentences,
+    ...(verified.kind === 'not_found'
+      ? {
+          closestPassages: gate.closestPassages,
+          reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
+        }
+      : {}),
+  };
+
+  params.sendEvent('final', finalPayload);
+  return finalPayload;
+}

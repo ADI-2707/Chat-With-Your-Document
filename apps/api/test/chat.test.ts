@@ -1,0 +1,173 @@
+import { readFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { resolve } from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { getConfig } from '../src/config.js';
+import { processIngestionJob } from '../src/ingest/pipeline.js';
+import { runWorkerCycle } from '../src/worker.js';
+import { FIXTURES_OUT_DIR, generateAllFixtures } from './fixtures/generate.js';
+import { cleanupTestConnections, deleteTestUsers } from './helpers.js';
+
+function extractCookie(headers: string[] | string | undefined): string {
+  const list = Array.isArray(headers) ? headers : headers ? [headers] : [];
+  const raw = list.find((c) => c.startsWith('lens_session='));
+  if (!raw) {
+    throw new Error('Missing lens_session cookie');
+  }
+  return raw.split(';')[0] ?? '';
+}
+
+function parseSseEvents(raw: string): Array<{ event: string; data: unknown }> {
+  const blocks = raw.split('\n\n').filter((b) => b.trim() && !b.startsWith(':'));
+  return blocks.map((block) => {
+    let event = 'message';
+    let dataStr = '';
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) {
+        event = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataStr += line.slice(5).trim();
+      }
+    }
+    return {
+      event,
+      data: dataStr ? (JSON.parse(dataStr) as unknown) : null,
+    };
+  });
+}
+
+describe('SSE chat endpoints and stub LLM orchestration', () => {
+  let stubServer: Server;
+  let stubBaseUrl = '';
+  let stubMode: 'answer' | 'rate_limit' = 'answer';
+  let llmCallCount = 0;
+
+  const createdUserIds: string[] = [];
+  const origin = getConfig().WEB_ORIGIN;
+
+  beforeAll(async () => {
+    await generateAllFixtures();
+    stubServer = createServer((_req, res) => {
+      llmCallCount += 1;
+      if (stubMode === 'rate_limit') {
+        res.statusCode = 429;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: { message: 'rate limited' } }));
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: 'Full-time staff get 24 days ' } }] })}\n\n`,
+      );
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: 'of annual leave [S1].' } }] })}\n\n`,
+      );
+      res.write('data: [DONE]\n\n');
+      res.end();
+    });
+
+    await new Promise<void>((resolvePromise) => {
+      stubServer.listen(0, '127.0.0.1', () => resolvePromise());
+    });
+    const addr = stubServer.address();
+    if (!addr || typeof addr === 'string') {
+      throw new Error('Failed to bind stub LLM server');
+    }
+    stubBaseUrl = `http://127.0.0.1:${addr.port}/v1`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolvePromise) => stubServer.close(() => resolvePromise()));
+    await deleteTestUsers(createdUserIds);
+    await cleanupTestConnections();
+  });
+
+  it('streams cited answers, refuses unanswerable questions before LLM, and falls back on 429', async () => {
+    const app = createApp({ llmBaseUrlOverride: stubBaseUrl, llmApiKeyOverride: 'stub-key' });
+
+    const signup = await request(app)
+      .post('/auth/signup')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', '10.3.0.1')
+      .send({
+        email: `chat-${Date.now()}@example.test`,
+        password: 'chat-test-password-123',
+      });
+    expect(signup.status).toBe(201);
+    createdUserIds.push(signup.body.user.id as string);
+    const cookie = extractCookie(signup.headers['set-cookie']);
+
+    const v2Bytes = await readFile(resolve(FIXTURES_OUT_DIR, 'policy_v2.pdf'));
+    const upload = await request(app)
+      .post('/documents')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .field('mode', 'auto')
+      .attach('file', v2Bytes, 'policy_v2.pdf');
+    expect(upload.status).toBe(202);
+    expect(await runWorkerCycle(processIngestionJob)).toBe(true);
+
+    const conv = await request(app)
+      .post('/conversations')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({});
+    expect(conv.status).toBe(201);
+    const convId = conv.body.id as string;
+
+    llmCallCount = 0;
+    stubMode = 'answer';
+    const askRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'How many annual leave days do full-time employees get?' });
+
+    expect(askRes.status).toBe(200);
+    const events = parseSseEvents(askRes.text);
+    const finalEvt = events.find((e) => e.event === 'final')?.data as {
+      kind: string;
+      content: string;
+      citations: Array<{ marker: number; versionNo: number }>;
+    };
+    expect(finalEvt.kind).toBe('answer');
+    expect(finalEvt.content).toContain('[S1]');
+    expect(finalEvt.citations[0]?.versionNo).toBe(1);
+    expect(llmCallCount).toBe(1);
+
+    const callsBeforeUnanswerable = llmCallCount;
+    const refuseRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'What is the stock ticker symbol on NASDAQ?' });
+    expect(refuseRes.status).toBe(200);
+    const refuseEvents = parseSseEvents(refuseRes.text);
+    const refuseFinal = refuseEvents.find((e) => e.event === 'final')?.data as { kind: string };
+    expect(refuseFinal.kind).toBe('not_found');
+    expect(llmCallCount).toBe(callsBeforeUnanswerable);
+
+    stubMode = 'rate_limit';
+    const fallbackRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'How many annual leave days do part-time employees get?' });
+    expect(fallbackRes.status).toBe(200);
+    const fallbackEvents = parseSseEvents(fallbackRes.text);
+    const fallbackFinal = fallbackEvents.find((e) => e.event === 'final')?.data as {
+      kind: string;
+      citations: unknown[];
+    };
+    expect(fallbackFinal.kind).toBe('fallback_passages');
+    expect(fallbackFinal.citations.length).toBeGreaterThan(0);
+
+    const detail = await request(app).get(`/conversations/${convId}`).set('Cookie', cookie);
+    expect(detail.status).toBe(200);
+    expect(detail.body.conversation.title).toContain('How many annual leave days');
+    expect(detail.body.messages).toHaveLength(6);
+  });
+});
