@@ -15,12 +15,20 @@ import { Composer } from './Composer';
 import { DocScopePicker, MessageList, type ChatMessageItem } from './MessageList';
 import { SourcesPanel } from './SourcesPanel';
 
-export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
+export function ChatWorkspace({
+  conversationId,
+  initialDocId,
+  initialPrompt,
+}: {
+  conversationId?: string;
+  initialDocId?: string;
+  initialPrompt?: string;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const [question, setQuestion] = useState('');
-  const [scopeIds, setScopeIds] = useState<string[]>([]);
+  const [scopeIds, setScopeIds] = useState<string[]>(() => (initialDocId ? [initialDocId] : []));
   const [localMessages, setLocalMessages] = useState<ChatMessageItem[]>([]);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const [streamingCitations, setStreamingCitations] = useState<CitationDto[]>([]);
@@ -32,6 +40,7 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
   const [selectedMarker, setSelectedMarker] = useState<number | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const autoSubmittedRef = useRef(false);
 
   const docsQuery = useQuery({
     queryKey: ['documents'],
@@ -89,14 +98,38 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
   const starterItems = (preferredOutline.length > 0 ? preferredOutline : outlineItems).filter(
     (item) => item.text.trim().length > 3,
   );
-  const suggestedPrompts = starterItems.slice(0, 4).map((item) => `What does "${item.text}" say?`);
+  const summaryPrompt =
+    readyDocs.length === 1 || scopeIds.length === 1
+      ? 'Summarize this document'
+      : 'Summarize my documents';
+  const outlineSuggestions = starterItems
+    .slice(0, 3)
+    .map((item) => `What does "${item.text}" say?`);
+  const suggestedPrompts = [summaryPrompt, ...outlineSuggestions];
 
-  async function submitQuestion(textOverride?: string) {
+  useEffect(() => {
+    if (
+      autoSubmittedRef.current ||
+      conversationId ||
+      !initialPrompt ||
+      readyDocs.length === 0 ||
+      isStreaming
+    ) {
+      return;
+    }
+    const targetScope =
+      initialDocId && readyDocs.some((doc) => doc.id === initialDocId) ? [initialDocId] : scopeIds;
+    autoSubmittedRef.current = true;
+    void submitQuestion(initialPrompt, targetScope);
+  }, [conversationId, initialDocId, initialPrompt, readyDocs, isStreaming, scopeIds]);
+
+  async function submitQuestion(textOverride?: string, scopeOverride?: string[]) {
     const promptText = (textOverride ?? question).trim();
     if (!promptText || isStreaming) {
       return;
     }
 
+    const activeScope = scopeOverride ?? scopeIds;
     setQuestion('');
     setIsStreaming(true);
     setStreamingContent('');
@@ -115,7 +148,7 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
         role: 'user',
         kind: null,
         content: promptText,
-        scopeDocumentIds: scopeIds.length > 0 ? scopeIds : null,
+        scopeDocumentIds: activeScope.length > 0 ? activeScope : null,
         citations: [],
         createdAt: new Date().toISOString(),
       };
@@ -127,7 +160,7 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
       await streamChatQuestion({
         conversationId: targetConversationId,
         content: promptText,
-        documentIds: scopeIds,
+        documentIds: activeScope,
         signal: controller.signal,
         onStatus: (evt) => setStatusStage(evt.stage),
         onSources: (items) => {
@@ -157,7 +190,7 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
             role: 'assistant',
             kind: evt.kind,
             content: evt.content,
-            scopeDocumentIds: scopeIds.length > 0 ? scopeIds : null,
+            scopeDocumentIds: activeScope.length > 0 ? activeScope : null,
             citations: evt.citations,
             unverifiedSentences: evt.unverifiedSentences,
             closestPassages: evt.closestPassages,
