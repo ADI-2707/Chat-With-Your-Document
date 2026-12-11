@@ -45,7 +45,8 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
 describe('streamLlmAnswer parameter fallback and rate-limit handling', () => {
   let server: Server;
   let baseUrl = '';
-  let mode: 'strip_reasoning' | 'rate_limit' = 'strip_reasoning';
+  let mode: 'strip_reasoning' | 'rate_limit' | 'not_found' | 'not_prefix_answer' =
+    'strip_reasoning';
   let seenBodies: Array<Record<string, unknown>> = [];
 
   const prevProvider = process.env.LLM_PROVIDER;
@@ -72,9 +73,19 @@ describe('streamLlmAnswer parameter fallback and rate-limit handling', () => {
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/event-stream');
-      res.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: 'Employees get 24 days [S1].' } }] })}\n\n`,
-      );
+      if (mode === 'not_found') {
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'NOT_' } }] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'FOUND' } }] })}\n\n`);
+      } else if (mode === 'not_prefix_answer') {
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'No' } }] })}\n\n`);
+        res.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: ' penalty applies [S1].' } }] })}\n\n`,
+        );
+      } else {
+        res.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'Employees get 24 days [S1].' } }] })}\n\n`,
+        );
+      }
       res.write('data: [DONE]\n\n');
       res.end();
     });
@@ -141,5 +152,33 @@ describe('streamLlmAnswer parameter fallback and rate-limit handling', () => {
     expect(res.text).toContain('Full-time staff receive 24 days of annual leave.');
     expect(res.text).toContain('[S1]');
     expect(tokens.join('')).toBe(res.text);
+  });
+
+  it('suppresses NOT_FOUND tokens while streaming normal answers starting with N', async () => {
+    mode = 'not_found';
+    const nfTokens: string[] = [];
+    const nfRes = await streamLlmAnswer({
+      messages: [{ role: 'user', content: 'Unknown fact' }],
+      sources: mockSources,
+      onToken: (t) => nfTokens.push(t),
+      llmBaseUrlOverride: baseUrl,
+      llmApiKeyOverride: 'test-key',
+    });
+
+    expect(nfRes.text).toBe('NOT_FOUND');
+    expect(nfTokens).toEqual([]);
+
+    mode = 'not_prefix_answer';
+    const ansTokens: string[] = [];
+    const ansRes = await streamLlmAnswer({
+      messages: [{ role: 'user', content: 'Any penalty?' }],
+      sources: mockSources,
+      onToken: (t) => ansTokens.push(t),
+      llmBaseUrlOverride: baseUrl,
+      llmApiKeyOverride: 'test-key',
+    });
+
+    expect(ansRes.text).toBe('No penalty applies [S1].');
+    expect(ansTokens.join('')).toBe('No penalty applies [S1].');
   });
 });

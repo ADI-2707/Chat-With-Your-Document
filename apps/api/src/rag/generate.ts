@@ -100,7 +100,9 @@ export async function streamLlmAnswer(params: {
       }
     }
 
+    const NOT_FOUND_PREFIX = 'NOT_FOUND';
     let text = '';
+    let streamingStarted = false;
     for await (const chunk of stream) {
       if (params.signal?.aborted) {
         return { mode: 'answer', text, aborted: true };
@@ -108,8 +110,24 @@ export async function streamLlmAnswer(params: {
       const delta = chunk.choices[0]?.delta?.content;
       if (typeof delta === 'string' && delta.length > 0) {
         text += delta;
-        params.onToken(delta);
+        if (streamingStarted) {
+          params.onToken(delta);
+        } else {
+          const lead = text.trimStart();
+          if (lead.length === 0) {
+            continue;
+          }
+          const isPotentialPrefix = NOT_FOUND_PREFIX.startsWith(lead) || /^NOT_FOUND\b/.test(lead);
+          if (!isPotentialPrefix) {
+            streamingStarted = true;
+            params.onToken(text);
+          }
+        }
       }
+    }
+
+    if (!streamingStarted && text.length > 0 && !/^NOT_FOUND\b/.test(text.trimStart())) {
+      params.onToken(text);
     }
 
     return { mode: 'answer', text, aborted: false };
