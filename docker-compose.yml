@@ -16,5 +16,71 @@ services:
       interval: 3s
       retries: 20
 
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: ['pnpm', '--filter', 'api', 'db:migrate']
+    env_file: .env
+    environment:
+      DATABASE_URL_OWNER: postgres://lens_owner:${POSTGRES_PASSWORD}@db:5432/lens
+      DATABASE_URL_APP: postgres://lens_app:${APP_DB_PASSWORD}@db:5432/lens
+      MODELS_CACHE_DIR: /models
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: ['pnpm', '--filter', 'api', 'start']
+    env_file: .env
+    environment:
+      DATABASE_URL_OWNER: postgres://lens_owner:${POSTGRES_PASSWORD}@db:5432/lens
+      DATABASE_URL_APP: postgres://lens_app:${APP_DB_PASSWORD}@db:5432/lens
+      MODELS_CACHE_DIR: /models
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      retries: 30
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: ['pnpm', '--filter', 'api', 'start:worker']
+    env_file: .env
+    environment:
+      DATABASE_URL_OWNER: postgres://lens_owner:${POSTGRES_PASSWORD}@db:5432/lens
+      DATABASE_URL_APP: postgres://lens_app:${APP_DB_PASSWORD}@db:5432/lens
+      MODELS_CACHE_DIR: /models
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    env_file: .env
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - '3000:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   dbdata: {}
