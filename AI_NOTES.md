@@ -13,6 +13,7 @@
 - **TypeScript 6 defaults:** TS `6.0.3` defaults `types` to `[]` unless `"types": ["node"]` is set in `tsconfig.json`, and `isolatedModules: true` rejects ambient `const enum Algorithm` from `@node-rs/argon2`. Fixed by adding `"types": ["node"]` and passing numeric `algorithm: 2` (`Argon2id`) in `apps/api/src/auth/passwords.ts`.
 - **pnpm native build scripts:** `pnpm@10.34.10` ignores postinstall scripts by default (`esbuild`, `onnxruntime-node`, `protobufjs`, `sharp`). Added `pnpm.onlyBuiltDependencies` in root `package.json`.
 - **Tailwind CSS v4 CSS-variable shorthand:** Tailwind v3 arbitrary syntax `bg-[--color-hero]` compiles in Tailwind v4 to `background-color: --color-hero` (missing `var(...)`), leaving surfaces transparent. Fixed by migrating all `[--token]` classes to Tailwind v4 parenthesis shorthand `(--token)` across `apps/web`, verified in compiled CSS output, and adding dev-only `'unsafe-eval'` to CSP plus `apps/web/app/icon.svg`.
+- **Drizzle raw SQL array parameter binding:** Passing a JS `string[]` into `sql\`... = ANY(${scope}::uuid[])\``causes`pg`error`22P02: malformed array literal`because Drizzle binds the parameter without`{...}`Postgres array formatting. Fixed in`apps/api/src/rag/retrieve.ts`using`IN (${sql.join(scope.map(...), sql\`, \`)})`and added scoped`documentIds`coverage in`apps/api/test/chat.test.ts`.
 
 ## Decisions the agent made where the plan was ambiguous
 

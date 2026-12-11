@@ -124,7 +124,10 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
       .post(`/conversations/${convId}/messages`)
       .set('Origin', origin)
       .set('Cookie', cookie)
-      .send({ content: 'How many annual leave days do full-time employees get?' });
+      .send({
+        content: 'How many annual leave days do full-time employees get?',
+        documentIds: [upload.body.documentId as string],
+      });
 
     expect(askRes.status).toBe(200);
     const events = parseSseEvents(askRes.text);

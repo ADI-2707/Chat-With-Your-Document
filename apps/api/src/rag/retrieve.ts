@@ -98,7 +98,12 @@ export async function retrieveCandidates(params: {
   const vectorLiteral = pgvector.toSql(queryVector);
 
   return withUser(params.userId, async (tx) => {
-    const scopeFilter = scope ? sql`AND c.document_id = ANY(${scope}::uuid[])` : sql``;
+    const scopeFilter = scope
+      ? sql`AND c.document_id IN (${sql.join(
+          scope.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})`
+      : sql``;
 
     const vectorRows = await tx.execute<{ id: string }>(sql`
       SELECT c.id
