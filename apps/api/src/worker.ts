@@ -9,13 +9,10 @@ import {
   reapStaleJobs,
   type ClaimedJob,
 } from './ingest/jobs.js';
+import { processIngestionJob } from './ingest/pipeline.js';
 import { logger } from './log.js';
 
 export type JobProcessor = (job: ClaimedJob) => Promise<void>;
-
-const defaultProcessor: JobProcessor = async (job) => {
-  logger.info({ jobId: job.id, versionId: job.versionId }, 'Job claimed (pipeline pending)');
-};
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -76,7 +73,7 @@ async function startWorker(): Promise<void> {
       }
     }
 
-    const processed = await runWorkerCycle(defaultProcessor);
+    const processed = await runWorkerCycle(processIngestionJob);
     if (!processed && running) {
       await sleep(1000);
     }

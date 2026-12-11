@@ -59,9 +59,17 @@ export async function completeJob(jobId: number, note?: string): Promise<void> {
     .where(eq(jobs.id, jobId));
 }
 
+const PERMANENT_ERRORS = new Set([
+  'PDF_ENCRYPTED',
+  'PDF_CORRUPT',
+  'TOO_MANY_PAGES',
+  'SCANNED_PDF',
+  'EMPTY_DOCUMENT',
+]);
+
 export async function failJob(job: ClaimedJob, errorCode: string): Promise<void> {
   const db = getDb();
-  if (job.attempts < 3) {
+  if (!PERMANENT_ERRORS.has(errorCode) && job.attempts < 3) {
     const delaySeconds = 30 * job.attempts;
     await db
       .update(jobs)
