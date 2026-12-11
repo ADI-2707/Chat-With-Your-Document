@@ -31,7 +31,7 @@ export interface BuiltRagPrompt {
   totalTokens: number;
 }
 
-const MAX_PROMPT_TOKENS = 4000;
+export const MAX_PROMPT_TOKENS = 4000;
 const MAX_HISTORY_TOKENS = 600;
 
 export function escapeSourceDelimiters(text: string): string {
@@ -48,7 +48,7 @@ function formatPagesAttr(pageFrom: number | null, pageTo: number | null): string
   return ` pages="${pageFrom}"`;
 }
 
-function formatSourceElement(marker: number, candidate: RerankedCandidate): string {
+export function formatSourceElement(marker: number, candidate: RerankedCandidate): string {
   const safeTitle = candidate.documentTitle.replace(/"/g, '&quot;');
   const pagesAttr = formatPagesAttr(candidate.pageFrom, candidate.pageTo);
   const typeAttr = candidate.kind === 'table' ? ' type="table"' : '';
