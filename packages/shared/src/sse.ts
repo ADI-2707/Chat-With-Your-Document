@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { AnswerKindSchema, CitationSchema, UnverifiedSentenceSchema } from './api.js';
+import {
+  AnswerKindSchema,
+  CitationSchema,
+  ClosestPassageSchema,
+  UnverifiedSentenceSchema,
+} from './api.js';
 
 export const SseStageSchema = z.enum(['searching', 'reading', 'writing']);
 
@@ -23,16 +28,7 @@ export const SseTokenEventSchema = z.object({
   t: z.string(),
 });
 
-export const SseClosestPassageSchema = z.object({
-  documentId: z.string().uuid(),
-  documentTitle: z.string(),
-  versionId: z.string().uuid(),
-  versionNo: z.number().int().positive(),
-  pageFrom: z.number().int().positive().nullable(),
-  pageTo: z.number().int().positive().nullable(),
-  snippet: z.string(),
-  score: z.number(),
-});
+export const SseClosestPassageSchema = ClosestPassageSchema;
 
 export const SseFinalEventSchema = z.object({
   messageId: z.string().uuid(),
