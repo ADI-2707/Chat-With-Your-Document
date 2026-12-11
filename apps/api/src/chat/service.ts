@@ -14,7 +14,7 @@ import { citations, conversations, documents, messages } from '../db/schema.js';
 import { AppError } from '../http/errors.js';
 import { logger } from '../log.js';
 import { verifyGeneratedAnswer } from '../rag/citations.js';
-import { evaluateEvidenceGate } from '../rag/gate.js';
+import { evaluateEvidenceGate, toClosestPassages } from '../rag/gate.js';
 import { streamLlmAnswer } from '../rag/generate.js';
 import { buildRagPrompt, type PromptHistoryTurn } from '../rag/prompt.js';
 import {
@@ -370,7 +370,7 @@ async function executeSummaryStream(params: {
     unverifiedSentences: verified.unverifiedSentences,
     ...(verified.kind === 'not_found'
       ? {
-          closestPassages: [],
+          closestPassages: toClosestPassages(params.selected.candidates, 3),
           reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
         }
       : {}),
