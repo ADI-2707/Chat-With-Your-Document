@@ -44,6 +44,7 @@ export function ChatWorkspace({
 
   const abortRef = useRef<AbortController | null>(null);
   const autoSubmittedRef = useRef(false);
+  const hydratedScopeForConvRef = useRef<string | null>(null);
 
   const docsQuery = useQuery({
     queryKey: ['documents'],
@@ -98,6 +99,27 @@ export function ChatWorkspace({
       }
     }
   }, [convQuery.data]);
+
+  useEffect(() => {
+    if (
+      !conversationId ||
+      initialDocId ||
+      !convQuery.data?.messages ||
+      !docsQuery.data ||
+      hydratedScopeForConvRef.current === conversationId
+    ) {
+      return;
+    }
+    hydratedScopeForConvRef.current = conversationId;
+    const lastMsg = convQuery.data.messages[convQuery.data.messages.length - 1];
+    if (!lastMsg) {
+      return;
+    }
+    const readyIds = new Set(
+      docsQuery.data.filter((d) => d.currentVersion?.status === 'ready').map((d) => d.id),
+    );
+    setScopeIds((lastMsg.scopeDocumentIds ?? []).filter((id) => readyIds.has(id)));
+  }, [conversationId, initialDocId, convQuery.data, docsQuery.data]);
 
   const readyDocs = (docsQuery.data ?? []).filter((d) => d.currentVersion?.status === 'ready');
   const outlineItems = newestDetailQuery.data?.outline ?? [];

@@ -352,4 +352,47 @@ describe('ChatWorkspace', () => {
       expect(mockPush).toHaveBeenCalledWith('/chat');
     });
   });
+
+  it('restores document scope from the latest message when loading an existing conversation', async () => {
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Scoped conversation',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [
+        {
+          id: MSG_ID,
+          role: 'assistant',
+          kind: 'answer',
+          content: 'Scoped answer [S1].',
+          scopeDocumentIds: [DOC_ID],
+          citations: [],
+          createdAt: '2026-12-11T10:01:00.000Z',
+        },
+      ],
+    });
+    mockStreamChatQuestion.mockResolvedValue(undefined);
+
+    renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    const scopedButton = await screen.findByRole('button', { name: 'Take-Home Brief' });
+    await waitFor(() => {
+      expect(scopedButton.className).toContain('bg-(--color-brand-soft)');
+    });
+
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Follow up question' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+
+    await waitFor(() => {
+      expect(mockStreamChatQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          documentIds: [DOC_ID],
+          content: 'Follow up question',
+        }),
+      );
+    });
+  });
 });
