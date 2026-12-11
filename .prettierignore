@@ -5,4 +5,5 @@ out
 coverage
 pnpm-lock.yaml
 apps/api/test/fixtures/out
+apps/api/src/db/migrations/meta
 eval/RESULTS.md
