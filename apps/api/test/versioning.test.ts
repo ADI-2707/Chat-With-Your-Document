@@ -5,8 +5,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { getConfig } from '../src/config.js';
-import { chunks, documentVersions, documents } from '../src/db/schema.js';
+import { chunks, documentSummaries, documentVersions, documents } from '../src/db/schema.js';
 import { processIngestionJob } from '../src/ingest/pipeline.js';
+import { saveCachedVersionSummary } from '../src/rag/summarize.js';
 import { runWorkerCycle } from '../src/worker.js';
 import { FIXTURES_OUT_DIR, generateAllFixtures } from './fixtures/generate.js';
 import { cleanupTestConnections, deleteTestUsers, withUser } from './helpers.js';
@@ -73,6 +74,16 @@ describe('Atomic document versioning and ingestion pipeline', () => {
     expect(activeV1Chunks.length).toBeGreaterThan(0);
     expect(activeV1Chunks.some((c) => c.content.includes('| Full-time | 20 |'))).toBe(true);
 
+    await saveCachedVersionSummary({
+      userId,
+      documentId: docId,
+      versionId: v1Id,
+      coverageMode: 'full',
+      chunkCount: activeV1Chunks.length,
+      content: 'Cached v1 summary [S1].',
+      citations: [],
+    });
+
     const decision = await request(app)
       .post('/documents')
       .set('Origin', origin)
@@ -106,12 +117,17 @@ describe('Atomic document versioning and ingestion pipeline', () => {
       const v2Row = await tx.select().from(documentVersions).where(eq(documentVersions.id, v2Id));
       const v1Chunks = await tx.select().from(chunks).where(eq(chunks.versionId, v1Id));
       const v2Chunks = await tx.select().from(chunks).where(eq(chunks.versionId, v2Id));
+      const v1Summaries = await tx
+        .select()
+        .from(documentSummaries)
+        .where(eq(documentSummaries.versionId, v1Id));
       return {
         currentVersionId: doc?.currentVersionId,
         v1Status: v1Row[0]?.status,
         v1Bytes: v1Row[0]?.fileBytes,
         v2Status: v2Row[0]?.status,
         v1ChunkCount: v1Chunks.length,
+        v1SummaryCount: v1Summaries.length,
         v2Chunks,
       };
     });
@@ -121,6 +137,7 @@ describe('Atomic document versioning and ingestion pipeline', () => {
     expect(postSwitch.v1Bytes).toBeNull();
     expect(postSwitch.v2Status).toBe('ready');
     expect(postSwitch.v1ChunkCount).toBe(0);
+    expect(postSwitch.v1SummaryCount).toBe(0);
     expect(postSwitch.v2Chunks.some((c) => c.content.includes('| Full-time | 24 |'))).toBe(true);
     expect(
       postSwitch.v2Chunks.some(

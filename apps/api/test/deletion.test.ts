@@ -10,6 +10,7 @@ import {
   chunks,
   citations,
   conversations,
+  documentSummaries,
   documentVersions,
   documents,
   jobs,
@@ -104,13 +105,31 @@ describe('Transactional deletion and answer redaction', () => {
       .send({ content: 'How many annual leave days do full-time staff get?' });
     expect(askRes.status).toBe(200);
 
+    const summaryRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'Summarize this document' });
+    expect(summaryRes.status).toBe(200);
+
+    const owner = getOwnerPool();
+    const summaryBeforeDel = await owner.query<{ cnt: number }>(
+      'SELECT count(*)::int AS cnt FROM document_summaries WHERE document_id = $1',
+      [docId],
+    );
+    expect(summaryBeforeDel.rows[0]?.cnt).toBe(1);
+
     const delDoc = await request(app)
       .delete(`/documents/${docId}`)
       .set('Origin', origin)
       .set('Cookie', cookie);
     expect(delDoc.status).toBe(204);
 
-    const owner = getOwnerPool();
+    const summaryAfterDel = await owner.query<{ cnt: number }>(
+      'SELECT count(*)::int AS cnt FROM document_summaries WHERE document_id = $1',
+      [docId],
+    );
+    expect(summaryAfterDel.rows[0]?.cnt).toBe(0);
     const docCnt = await owner.query<{ cnt: number }>(
       'SELECT count(*)::int AS cnt FROM documents WHERE id = $1',
       [docId],
@@ -163,19 +182,21 @@ describe('Transactional deletion and answer redaction', () => {
       sessions.userId,
       documents.userId,
       documentVersions.userId,
+      documentSummaries.userId,
       chunks.userId,
       conversations.userId,
       messages.userId,
       citations.userId,
       jobs.userId,
     ];
-    expect(tables).toHaveLength(9);
+    expect(tables).toHaveLength(10);
 
     const tableNames = [
       ['users', 'id'],
       ['sessions', 'user_id'],
       ['documents', 'user_id'],
       ['document_versions', 'user_id'],
+      ['document_summaries', 'user_id'],
       ['chunks', 'user_id'],
       ['conversations', 'user_id'],
       ['messages', 'user_id'],
