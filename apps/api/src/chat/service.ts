@@ -300,6 +300,7 @@ async function executeSummaryStream(params: {
     docs: params.docs,
     candidates: params.selected.candidates,
     coverageMode: params.selected.coverageMode,
+    totalDocumentCount: params.selected.totalDocumentCount,
     question: params.question,
   });
 
