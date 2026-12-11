@@ -33,7 +33,7 @@ const ConfigSchema = z.object({
   RERANK_MODEL: z.string().min(1).default('Xenova/ms-marco-MiniLM-L-6-v2'),
   RAG_CANDIDATES: z.coerce.number().int().positive().default(30),
   RAG_TOP_K: z.coerce.number().int().positive().default(6),
-  RAG_MIN_RERANK_SCORE: z.coerce.number().min(0).max(1).default(0.3),
+  RAG_MIN_RERANK_SCORE: z.coerce.number().min(0).max(1).default(0.15),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;

@@ -52,6 +52,18 @@ describe('Server-side citation and numeric verification', () => {
     expect(res.citations).toHaveLength(0);
   });
 
+  it('normalizes fullwidth lenticular brackets and comma-separated citations', () => {
+    const res = verifyGeneratedAnswer({
+      rawText: 'Full-time staff receive 24 days of annual leave【S1】.',
+      sources: mockSources,
+      initialMode: 'answer',
+    });
+
+    expect(res.kind).toBe('answer');
+    expect(res.content).toBe('Full-time staff receive 24 days of annual leave[S1].');
+    expect(res.citations).toHaveLength(1);
+  });
+
   it('flags mismatched numbers in sentences against cited sources', () => {
     const res = verifyGeneratedAnswer({
       rawText: 'Full-time staff receive 25 days of annual leave [S1].',

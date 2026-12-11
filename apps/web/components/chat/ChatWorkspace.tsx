@@ -53,7 +53,27 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
 
   useEffect(() => {
     if (convQuery.data?.messages) {
-      setLocalMessages(convQuery.data.messages);
+      setLocalMessages((prev) => {
+        const extrasById = new Map(
+          prev.map((m) => [
+            m.id,
+            {
+              closestPassages: m.closestPassages,
+              unverifiedSentences: m.unverifiedSentences,
+            },
+          ]),
+        );
+        return convQuery.data.messages.map((m) => {
+          const extra = extrasById.get(m.id);
+          return extra
+            ? {
+                ...m,
+                closestPassages: extra.closestPassages,
+                unverifiedSentences: extra.unverifiedSentences,
+              }
+            : m;
+        });
+      });
       const lastWithCitations = [...convQuery.data.messages]
         .reverse()
         .find((m) => m.citations.length > 0);
@@ -64,9 +84,12 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
   }, [convQuery.data]);
 
   const readyDocs = (docsQuery.data ?? []).filter((d) => d.currentVersion?.status === 'ready');
-  const suggestedPrompts = (newestDetailQuery.data?.outline ?? [])
-    .slice(0, 4)
-    .map((item) => `What does ${item.text} say?`);
+  const outlineItems = newestDetailQuery.data?.outline ?? [];
+  const preferredOutline = outlineItems.filter((item) => item.level === 2);
+  const starterItems = (preferredOutline.length > 0 ? preferredOutline : outlineItems).filter(
+    (item) => item.text.trim().length > 3,
+  );
+  const suggestedPrompts = starterItems.slice(0, 4).map((item) => `What does "${item.text}" say?`);
 
   async function submitQuestion(textOverride?: string) {
     const promptText = (textOverride ?? question).trim();

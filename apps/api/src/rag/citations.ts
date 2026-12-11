@@ -42,12 +42,22 @@ function extractSnippet(content: string): string {
   return clean.slice(0, 400);
 }
 
+function normalizeCitationSyntax(text: string): string {
+  const asciiBrackets = text.replace(/【/g, '[').replace(/】/g, ']');
+  return asciiBrackets.replace(/\[(S\d+(?:\s*,\s*S\d+)+)\]/gi, (_full, inner: string) =>
+    inner
+      .split(',')
+      .map((part) => `[${part.trim().toUpperCase()}]`)
+      .join(''),
+  );
+}
+
 export function verifyGeneratedAnswer(params: {
   rawText: string;
   sources: NumberedSource[];
   initialMode: 'answer' | 'fallback_passages';
 }): CitationVerificationResult {
-  const trimmed = params.rawText.trim();
+  const trimmed = normalizeCitationSyntax(params.rawText.trim());
   if (!trimmed || trimmed === 'NOT_FOUND' || /^NOT_FOUND\b/.test(trimmed)) {
     return {
       kind: 'not_found',

@@ -60,7 +60,7 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
              └─ SKIP LOCKED -> parse (PDF/DOCX/MD/TXT) -> BGE chunk -> local embed -> atomic switch
 ```
 
-**RAG Pipeline:** Follow-up heuristic expansion → Hybrid exact `pgvector` cosine top-30 + `tsvector` FTS top-30 fused via Reciprocal Rank Fusion (`k=60`) → Local `ms-marco-MiniLM-L-6-v2` cross-encoder rerank → Pre-LLM evidence gate (`RAG_MIN_RERANK_SCORE=0.30`) → Escaped `<source>` prompt (`<= 4K` tokens) → Groq/Ollama streaming with `fallback_passages` on 429/5xx → Server-side citation & numeric cross-check.
+**RAG Pipeline:** Follow-up heuristic expansion → Hybrid exact `pgvector` cosine top-30 + `tsvector` FTS top-30 fused via Reciprocal Rank Fusion (`k=60`) → Local `ms-marco-MiniLM-L-6-v2` cross-encoder rerank → Pre-LLM evidence gate (`RAG_MIN_RERANK_SCORE=0.15`) → Escaped `<source>` prompt (`<= 4K` tokens) → Groq/Ollama streaming with `fallback_passages` on 429/5xx → Server-side citation & numeric cross-check.
 
 ## 4. Requirements → Implementation Map
 
@@ -94,22 +94,23 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
 
 Evaluated across 20 fixture questions (12 answerable including multi-page table cells, DOCX clauses, and follow-ups; 8 plausible unanswerable questions):
 
-| Metric                      | Result              | Target   |
-| --------------------------- | ------------------- | -------- |
-| Retrieval recall@6          | **100%**            | >= 90%   |
-| Answer correctness          | **100%**            | >= 80%   |
-| Refusal rate (unanswerable) | **100%**            | >= 90%   |
-| False refusals (answerable) | **0%**              | <= 15%   |
-| Uncited factual answers     | **0**               | 0        |
-| Latency p50 / p95           | **114 ms / 171 ms** | Reported |
+| Metric                      | Result               | Target   |
+| --------------------------- | -------------------- | -------- |
+| Retrieval recall@6          | **100%**             | >= 90%   |
+| Answer correctness          | **100%**             | >= 80%   |
+| Refusal rate (unanswerable) | **100%**             | >= 90%   |
+| False refusals (answerable) | **0%**               | <= 15%   |
+| Uncited factual answers     | **0**                | 0        |
+| Latency p50 / p95           | **677 ms / 1057 ms** | Reported |
 
 ### Threshold Sweep (`RAG_MIN_RERANK_SCORE`)
 
 | Threshold | Refusal rate (unanswerable) | False refusals (answerable) |
 | --------- | --------------------------- | --------------------------- |
 | 0.1       | 100%                        | 0%                          |
+| **0.15**  | **100%**                    | **0%**                      |
 | 0.2       | 100%                        | 0%                          |
-| **0.3**   | **100%**                    | **0%**                      |
+| 0.3       | 100%                        | 0%                          |
 | 0.4       | 100%                        | 0%                          |
 | 0.5       | 100%                        | 0%                          |
 
