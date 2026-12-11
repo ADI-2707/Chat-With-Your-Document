@@ -213,4 +213,51 @@ describe('ChatWorkspace', () => {
     fireEvent.click(toggle);
     expect(screen.getByText('Preserved excerpt across refetch.')).toBeInTheDocument();
   });
+
+  it('shows Summarize my documents when multiple ready documents exist without single-doc scope', async () => {
+    mockDocumentsList.mockResolvedValue([
+      sampleDoc,
+      {
+        ...sampleDoc,
+        id: '66666666-6666-4666-8666-666666666666',
+        title: 'Security Addendum',
+      },
+    ]);
+
+    renderWithQuery(<ChatWorkspace />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Summarize my documents' }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders existing conversation messages even when zero ready documents remain', async () => {
+    mockDocumentsList.mockResolvedValue([]);
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Summarize this document',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [
+        {
+          id: MSG_ID,
+          role: 'assistant',
+          kind: 'redacted',
+          content: 'This answer used a document that has since been deleted.',
+          scopeDocumentIds: [DOC_ID],
+          citations: [],
+          createdAt: '2026-12-11T10:01:00.000Z',
+        },
+      ],
+    });
+
+    renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    expect(
+      await screen.findByText('This answer used a document that has since been deleted.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toBeDisabled();
+  });
 });

@@ -3,6 +3,7 @@ import { verifyGeneratedAnswer } from '../src/rag/citations.js';
 import {
   buildSummaryPrompt,
   detectSummaryIntent,
+  MAX_MULTI_DOC_SUMMARY_DOCS,
   pickSummaryChunks,
   type ReadySummaryDocument,
   type SummaryChunkRecord,
@@ -45,11 +46,15 @@ describe('document summarization engine', () => {
     expect(detectSummaryIntent('give me a brief overview of this pdf')).toBe(true);
     expect(detectSummaryIntent('What is this document about?')).toBe(true);
     expect(detectSummaryIntent('tl;dr')).toBe(true);
+    expect(detectSummaryIntent('Give me an executive summary')).toBe(true);
+    expect(detectSummaryIntent('High-level recap')).toBe(true);
+    expect(detectSummaryIntent('What are all my documents about?')).toBe(true);
 
     expect(detectSummaryIntent('What does Documents say?')).toBe(false);
     expect(detectSummaryIntent('How many annual leave days do employees get?')).toBe(false);
     expect(detectSummaryIntent('Describe the SLA penalty fee')).toBe(false);
     expect(detectSummaryIntent('Summarize the indemnity clause')).toBe(false);
+    expect(detectSummaryIntent('Summarize the financial risks')).toBe(false);
     expect(detectSummaryIntent('What does "The problem" say?')).toBe(false);
   });
 
@@ -116,5 +121,46 @@ describe('document summarization engine', () => {
     expect(verified.kind).toBe('answer');
     expect(verified.citations).toHaveLength(1);
     expect(verified.citations[0]?.pageFrom).toBe(1);
+  });
+
+  it('discloses omitted document count when scoped docs exceed MAX_MULTI_DOC_SUMMARY_DOCS', async () => {
+    expect(MAX_MULTI_DOC_SUMMARY_DOCS).toBe(6);
+    const docs: ReadySummaryDocument[] = Array.from({ length: 6 }, (_, idx) => ({
+      documentId: `11111111-1111-4111-8111-11111111110${idx + 1}`,
+      documentTitle: `Document ${idx + 1}`,
+      versionId: `22222222-2222-4222-8222-22222222220${idx + 1}`,
+      versionNo: 1,
+      pageCount: 1,
+      outline: [],
+    }));
+    const candidates = docs.map((doc, idx) => ({
+      chunkId: `00000000-0000-4000-8000-00000000000${idx + 1}`,
+      documentId: doc.documentId,
+      documentTitle: doc.documentTitle,
+      versionId: doc.versionId,
+      versionNo: 1,
+      kind: 'text' as const,
+      headingPath: 'Summary',
+      pageFrom: 1,
+      pageTo: 1,
+      content: `Summary content for ${doc.documentTitle}.`,
+      embedText: `Document: ${doc.documentTitle} | Section: Summary | Page 1\nSummary content for ${doc.documentTitle}.`,
+      tokenCount: 25,
+      rrfScore: 1,
+      rerankScore: 1,
+    }));
+
+    const prompt = await buildSummaryPrompt({
+      docs,
+      candidates,
+      coverageMode: 'full',
+      totalDocumentCount: 8,
+      question: 'Summarize my documents',
+    });
+
+    expect(prompt.totalTokens).toBeLessThanOrEqual(4000);
+    expect(prompt.messages[1]?.content).toContain(
+      'Document scope note: includes the 6 most recently updated documents out of 8 in scope (2 older documents omitted).',
+    );
   });
 });
