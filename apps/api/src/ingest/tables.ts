@@ -22,6 +22,9 @@ export interface DetectedTableRange {
 
 const ANCHOR_TOLERANCE_PT = 6;
 const SNAP_TOLERANCE_PT = 12;
+const MIN_TWO_COL_GAP_PT = 48;
+const MAX_TWO_COL_CELL_CHARS = 120;
+const MAX_TWO_COL_KEY_MEDIAN_CHARS = 60;
 
 export function clusterColumnAnchors(xStarts: number[], tolerance = ANCHOR_TOLERANCE_PT): number[] {
   if (xStarts.length === 0) {
@@ -70,13 +73,59 @@ function findColumnIndex(x: number, anchors: number[]): number {
   return -1;
 }
 
+function medianNumber(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+function buildRowsFromAnchors(run: PdfLine[], anchors: number[]): string[][] {
+  return run.map((row) => {
+    const cells = new Array<string>(anchors.length).fill('');
+    for (const cell of row.cells) {
+      let colIdx = findColumnIndex(cell.x, anchors);
+      if (colIdx < 0) {
+        let fallbackIdx = 0;
+        let fallbackDist = Number.POSITIVE_INFINITY;
+        for (let k = 0; k < anchors.length; k++) {
+          const d = Math.abs(cell.x - (anchors[k] ?? 0));
+          if (d < fallbackDist) {
+            fallbackDist = d;
+            fallbackIdx = k;
+          }
+        }
+        colIdx = fallbackIdx;
+      }
+      const current = cells[colIdx] ?? '';
+      cells[colIdx] = current ? `${current} ${cell.text.trim()}` : cell.text.trim();
+    }
+    return cells;
+  });
+}
+
+function computeSnapRatio(run: PdfLine[], anchors: number[]): number {
+  let totalCells = 0;
+  let snappedCells = 0;
+  for (const row of run) {
+    for (const cell of row.cells) {
+      totalCells += 1;
+      if (findColumnIndex(cell.x, anchors) >= 0) {
+        snappedCells += 1;
+      }
+    }
+  }
+  return totalCells > 0 ? snappedCells / totalCells : 0;
+}
+
 export function detectTablesInLines(lines: PdfLine[], page: number): DetectedTableRange[] {
   const ranges: DetectedTableRange[] = [];
   let idx = 0;
 
   while (idx < lines.length) {
     const line = lines[idx];
-    if (!line || line.cells.length < 3) {
+    if (!line || line.cells.length < 2) {
       idx += 1;
       continue;
     }
@@ -92,48 +141,43 @@ export function detectTablesInLines(lines: PdfLine[], page: number): DetectedTab
 
     const run = lines.slice(idx, end + 1);
     const multiCellRunCount = run.filter((r) => r.cells.length >= 3).length;
+    const allStarts = run.flatMap((r) => r.cells.map((c) => c.x));
+    const anchors = clusterColumnAnchors(allStarts, ANCHOR_TOLERANCE_PT);
 
-    if (run.length >= 3 && multiCellRunCount >= 2) {
-      const allStarts = run.flatMap((r) => r.cells.map((c) => c.x));
-      const anchors = clusterColumnAnchors(allStarts, ANCHOR_TOLERANCE_PT);
+    if (run.length >= 3 && multiCellRunCount >= 2 && anchors.length >= 3) {
+      const snapRatio = computeSnapRatio(run, anchors);
+      if (snapRatio >= 0.7) {
+        ranges.push({
+          startLine: idx,
+          endLine: end,
+          block: {
+            type: 'table',
+            rows: buildRowsFromAnchors(run, anchors),
+            page,
+            anchors,
+          },
+        });
+        idx = end + 1;
+        continue;
+      }
+    }
 
-      if (anchors.length >= 3) {
-        let totalCells = 0;
-        let snappedCells = 0;
-
-        for (const row of run) {
-          for (const cell of row.cells) {
-            totalCells += 1;
-            if (findColumnIndex(cell.x, anchors) >= 0) {
-              snappedCells += 1;
-            }
-          }
-        }
-
-        const snapRatio = totalCells > 0 ? snappedCells / totalCells : 0;
-        if (snapRatio >= 0.7) {
-          const rows: string[][] = run.map((row) => {
-            const cells = new Array<string>(anchors.length).fill('');
-            for (const cell of row.cells) {
-              let colIdx = findColumnIndex(cell.x, anchors);
-              if (colIdx < 0) {
-                let fallbackIdx = 0;
-                let fallbackDist = Number.POSITIVE_INFINITY;
-                for (let k = 0; k < anchors.length; k++) {
-                  const d = Math.abs(cell.x - (anchors[k] ?? 0));
-                  if (d < fallbackDist) {
-                    fallbackDist = d;
-                    fallbackIdx = k;
-                  }
-                }
-                colIdx = fallbackIdx;
-              }
-              const current = cells[colIdx] ?? '';
-              cells[colIdx] = current ? `${current} ${cell.text.trim()}` : cell.text.trim();
-            }
-            return cells;
-          });
-
+    const twoColRunCount = run.filter((r) => r.cells.length === 2).length;
+    if (run.length >= 3 && twoColRunCount >= 3 && anchors.length === 2) {
+      const gap = (anchors[1] ?? 0) - (anchors[0] ?? 0);
+      const snapRatio = computeSnapRatio(run, anchors);
+      if (gap >= MIN_TWO_COL_GAP_PT && snapRatio >= 0.85) {
+        const rows = buildRowsFromAnchors(run, anchors);
+        const withinCellLimit = rows.every((row) =>
+          row.every((cell) => cell.length <= MAX_TWO_COL_CELL_CHARS),
+        );
+        const col0Lengths = rows.map((row) => (row[0] ?? '').length).filter((len) => len > 0);
+        const bothPopulatedCount = rows.filter((row) => Boolean(row[0]) && Boolean(row[1])).length;
+        if (
+          withinCellLimit &&
+          bothPopulatedCount >= 2 &&
+          medianNumber(col0Lengths) <= MAX_TWO_COL_KEY_MEDIAN_CHARS
+        ) {
           ranges.push({
             startLine: idx,
             endLine: end,
