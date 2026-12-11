@@ -95,21 +95,22 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
 
 Evaluated across 20 fixture questions (12 answerable including multi-page table cells, DOCX clauses, and follow-ups; 8 plausible unanswerable questions):
 
-| Metric                      | Result               | Target   |
-| --------------------------- | -------------------- | -------- |
-| Retrieval recall@6          | **100%**             | >= 90%   |
-| Answer correctness          | **100%**             | >= 80%   |
-| Refusal rate (unanswerable) | **100%**             | >= 90%   |
-| False refusals (answerable) | **0%**               | <= 15%   |
-| Uncited factual answers     | **0**                | 0        |
-| Latency p50 / p95           | **677 ms / 1057 ms** | Reported |
+| Metric                      | Result              | Target   |
+| --------------------------- | ------------------- | -------- |
+| Retrieval recall@6          | **100%**            | >= 90%   |
+| Answer correctness          | **92%**             | >= 80%   |
+| Refusal rate (unanswerable) | **100%**            | >= 90%   |
+| False refusals (answerable) | **8%**              | <= 15%   |
+| Uncited factual answers     | **0**               | 0        |
+| Latency p50 / p95           | **632 ms / 937 ms** | Reported |
 
 ### Threshold Sweep (`RAG_MIN_RERANK_SCORE`)
+
+Configured default: **0.15** (`100%` unanswerable refusal / `0%` gate false-refusal).
 
 | Threshold | Refusal rate (unanswerable) | False refusals (answerable) |
 | --------- | --------------------------- | --------------------------- |
 | 0.1       | 100%                        | 0%                          |
-| **0.15**  | **100%**                    | **0%**                      |
 | 0.2       | 100%                        | 0%                          |
 | 0.3       | 100%                        | 0%                          |
 | 0.4       | 100%                        | 0%                          |
