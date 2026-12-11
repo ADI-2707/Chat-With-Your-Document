@@ -98,11 +98,11 @@ Evaluated across 20 fixture questions (12 answerable including multi-page table 
 | Metric                      | Result               | Target   |
 | --------------------------- | -------------------- | -------- |
 | Retrieval recall@6          | **100%**             | >= 90%   |
-| Answer correctness          | **100%**             | >= 80%   |
+| Answer correctness          | **92%**              | >= 80%   |
 | Refusal rate (unanswerable) | **100%**             | >= 90%   |
-| False refusals (answerable) | **0%**               | <= 15%   |
+| False refusals (answerable) | **8%**               | <= 15%   |
 | Uncited factual answers     | **0**                | 0        |
-| Latency p50 / p95           | **833 ms / 1143 ms** | Reported |
+| Latency p50 / p95           | **701 ms / 1274 ms** | Reported |
 
 ### Threshold Sweep (`RAG_MIN_RERANK_SCORE`)
 
