@@ -1,0 +1,126 @@
+import OpenAI from 'openai';
+import { getConfig } from '../config.js';
+import { logger } from '../log.js';
+import type { NumberedSource } from './prompt.js';
+
+export interface StreamGenerationResult {
+  mode: 'answer' | 'fallback_passages';
+  text: string;
+  aborted: boolean;
+}
+
+export function buildFallbackPassagesText(sources: NumberedSource[]): string {
+  const top = sources.slice(0, 3);
+  const lines = [
+    'The AI writer is busy right now. Here are the passages that answer your question:',
+    '',
+  ];
+  for (const source of top) {
+    const snippet = source.candidate.content.replace(/\s+/g, ' ').trim().slice(0, 320);
+    lines.push(`- "${snippet}" [S${source.marker}]`);
+  }
+  return lines.join('\n');
+}
+
+function isTemperatureUnsupportedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') {
+    return false;
+  }
+  const status = (err as { status?: unknown }).status;
+  const msg = String((err as { message?: unknown }).message ?? '').toLowerCase();
+  return status === 400 && msg.includes('temperature');
+}
+
+function isFallbackEligibleError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') {
+    return true;
+  }
+  const status = (err as { status?: unknown }).status;
+  const name = String((err as { name?: unknown }).name ?? '');
+  if (name === 'AbortError') {
+    return false;
+  }
+  if (typeof status === 'number') {
+    return status === 429 || status >= 500;
+  }
+  return true;
+}
+
+export async function streamLlmAnswer(params: {
+  messages: Array<{ role: 'system' | 'user'; content: string }>;
+  sources: NumberedSource[];
+  signal?: AbortSignal;
+  onToken: (token: string) => void;
+  llmBaseUrlOverride?: string;
+  llmApiKeyOverride?: string;
+}): Promise<StreamGenerationResult> {
+  const config = getConfig();
+  const baseURL = params.llmBaseUrlOverride ?? config.LLM_BASE_URL;
+  const apiKey = params.llmApiKeyOverride ?? config.LLM_API_KEY;
+
+  if (config.LLM_PROVIDER === 'groq' && !apiKey && !params.llmBaseUrlOverride) {
+    const fallbackText = buildFallbackPassagesText(params.sources);
+    params.onToken(fallbackText);
+    return { mode: 'fallback_passages', text: fallbackText, aborted: false };
+  }
+
+  const client = new OpenAI({
+    baseURL,
+    apiKey: apiKey || 'ollama',
+    timeout: config.LLM_TIMEOUT_MS,
+    maxRetries: 1,
+  });
+
+  const createStream = async (useTemperature: boolean) =>
+    client.chat.completions.create(
+      {
+        model: config.LLM_MODEL,
+        stream: true,
+        ...(useTemperature ? { temperature: 0 } : {}),
+        max_tokens: config.LLM_MAX_OUTPUT_TOKENS,
+        messages: params.messages,
+      },
+      { signal: params.signal },
+    );
+
+  try {
+    let stream;
+    try {
+      stream = await createStream(true);
+    } catch (err) {
+      if (isTemperatureUnsupportedError(err)) {
+        stream = await createStream(false);
+      } else {
+        throw err;
+      }
+    }
+
+    let text = '';
+    for await (const chunk of stream) {
+      if (params.signal?.aborted) {
+        return { mode: 'answer', text, aborted: true };
+      }
+      const delta = chunk.choices[0]?.delta?.content;
+      if (typeof delta === 'string' && delta.length > 0) {
+        text += delta;
+        params.onToken(delta);
+      }
+    }
+
+    return { mode: 'answer', text, aborted: false };
+  } catch (err) {
+    if (params.signal?.aborted) {
+      return { mode: 'answer', text: '', aborted: true };
+    }
+    if (isFallbackEligibleError(err)) {
+      logger.warn(
+        { status: (err as { status?: unknown }).status },
+        'LLM stream failed; switching to fallback_passages',
+      );
+      const fallbackText = buildFallbackPassagesText(params.sources);
+      params.onToken(fallbackText);
+      return { mode: 'fallback_passages', text: fallbackText, aborted: false };
+    }
+    throw err;
+  }
+}
