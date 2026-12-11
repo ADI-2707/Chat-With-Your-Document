@@ -1,4 +1,4 @@
-import type { CachedSummaryCitation } from '@lens/shared';
+import type { CachedSummaryCitation, ClosestPassageDto, UnverifiedSentence } from '@lens/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -208,6 +208,11 @@ export const messages = pgTable(
     kind: answerKindEnum('kind'),
     content: text('content').notNull(),
     scopeDocumentIds: uuid('scope_document_ids').array(),
+    unverifiedSentences: jsonb('unverified_sentences')
+      .$type<UnverifiedSentence[]>()
+      .notNull()
+      .default([]),
+    closestPassages: jsonb('closest_passages').$type<ClosestPassageDto[]>().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

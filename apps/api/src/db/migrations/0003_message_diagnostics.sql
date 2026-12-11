@@ -1,0 +1,2 @@
+ALTER TABLE "messages" ADD COLUMN "unverified_sentences" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "messages" ADD COLUMN "closest_passages" jsonb DEFAULT '[]'::jsonb NOT NULL;
