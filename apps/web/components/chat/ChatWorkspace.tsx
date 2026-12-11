@@ -1,0 +1,281 @@
+'use client';
+
+import type { CitationDto } from '@lens/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SectionLabel } from '@/components/ui/SectionLabel';
+import { Skeleton } from '@/components/ui/Spinner';
+import { ApiError, conversationsApi, documentsApi } from '@/lib/api';
+import { streamChatQuestion } from '@/lib/sse';
+import { Composer } from './Composer';
+import { DocScopePicker, MessageList, type ChatMessageItem } from './MessageList';
+import { SourcesPanel } from './SourcesPanel';
+
+export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  const [question, setQuestion] = useState('');
+  const [scopeIds, setScopeIds] = useState<string[]>([]);
+  const [localMessages, setLocalMessages] = useState<ChatMessageItem[]>([]);
+  const [streamingContent, setStreamingContent] = useState<string | null>(null);
+  const [streamingCitations, setStreamingCitations] = useState<CitationDto[]>([]);
+  const [statusStage, setStatusStage] = useState<string | null>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [activeCitations, setActiveCitations] = useState<CitationDto[]>([]);
+  const [selectedMarker, setSelectedMarker] = useState<number | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const docsQuery = useQuery({
+    queryKey: ['documents'],
+    queryFn: documentsApi.list,
+  });
+
+  const convQuery = useQuery({
+    queryKey: ['conversation', conversationId],
+    queryFn: () => conversationsApi.get(conversationId as string),
+    enabled: Boolean(conversationId),
+  });
+
+  const newestReadyDoc = (docsQuery.data ?? []).find((d) => d.currentVersion?.status === 'ready');
+  const newestDetailQuery = useQuery({
+    queryKey: ['document', newestReadyDoc?.id],
+    queryFn: () => documentsApi.get(newestReadyDoc?.id as string),
+    enabled: Boolean(newestReadyDoc?.id) && !conversationId,
+  });
+
+  useEffect(() => {
+    if (convQuery.data?.messages) {
+      setLocalMessages(convQuery.data.messages);
+      const lastWithCitations = [...convQuery.data.messages]
+        .reverse()
+        .find((m) => m.citations.length > 0);
+      if (lastWithCitations) {
+        setActiveCitations(lastWithCitations.citations);
+      }
+    }
+  }, [convQuery.data]);
+
+  const readyDocs = (docsQuery.data ?? []).filter((d) => d.currentVersion?.status === 'ready');
+  const suggestedPrompts = (newestDetailQuery.data?.outline ?? [])
+    .slice(0, 4)
+    .map((item) => `What does ${item.text} say?`);
+
+  async function submitQuestion(textOverride?: string) {
+    const promptText = (textOverride ?? question).trim();
+    if (!promptText || isStreaming) {
+      return;
+    }
+
+    setQuestion('');
+    setIsStreaming(true);
+    setStreamingContent('');
+    setStreamingCitations([]);
+    setStatusStage('searching');
+
+    let targetConversationId = conversationId;
+    try {
+      if (!targetConversationId) {
+        const created = await conversationsApi.create();
+        targetConversationId = created.id;
+      }
+
+      const optimisticUserMsg: ChatMessageItem = {
+        id: `temp-${Date.now()}`,
+        role: 'user',
+        kind: null,
+        content: promptText,
+        scopeDocumentIds: scopeIds.length > 0 ? scopeIds : null,
+        citations: [],
+        createdAt: new Date().toISOString(),
+      };
+      setLocalMessages((prev) => [...prev, optimisticUserMsg]);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      await streamChatQuestion({
+        conversationId: targetConversationId,
+        content: promptText,
+        documentIds: scopeIds,
+        signal: controller.signal,
+        onStatus: (evt) => setStatusStage(evt.stage),
+        onSources: (items) => {
+          const mapped: CitationDto[] = items.map((s) => ({
+            id: `stream-${s.marker}`,
+            marker: s.marker,
+            documentId: s.documentId,
+            versionId: '',
+            chunkId: null,
+            documentTitle: s.title,
+            versionNo: s.versionNo,
+            pageFrom: s.pageFrom,
+            pageTo: s.pageTo,
+            snippet: s.snippet ?? null,
+          }));
+          setStreamingCitations(mapped);
+          setActiveCitations(mapped);
+        },
+        onToken: (evt) => {
+          setStreamingContent((prev) => `${prev ?? ''}${evt.t}`);
+        },
+        onFinal: (evt) => {
+          setStreamingContent(null);
+          setStatusStage(null);
+          const finalMsg: ChatMessageItem = {
+            id: evt.messageId,
+            role: 'assistant',
+            kind: evt.kind,
+            content: evt.content,
+            scopeDocumentIds: scopeIds.length > 0 ? scopeIds : null,
+            citations: evt.citations,
+            unverifiedSentences: evt.unverifiedSentences,
+            closestPassages: evt.closestPassages,
+            createdAt: new Date().toISOString(),
+          };
+          setLocalMessages((prev) => [...prev, finalMsg]);
+          if (evt.citations.length > 0) {
+            setActiveCitations(evt.citations);
+          }
+        },
+        onError: (evt) => {
+          toast.error(evt.message);
+        },
+      });
+
+      await queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      if (targetConversationId) {
+        await queryClient.invalidateQueries({ queryKey: ['conversation', targetConversationId] });
+      }
+      if (!conversationId && targetConversationId) {
+        router.push(`/chat/${targetConversationId}`);
+      }
+    } catch (err) {
+      if ((err as { name?: string }).name !== 'AbortError') {
+        toast.error(err instanceof ApiError ? err.message : 'Unable to send question.');
+      }
+    } finally {
+      abortRef.current = null;
+      setIsStreaming(false);
+      setStreamingContent(null);
+      setStatusStage(null);
+    }
+  }
+
+  return (
+    <div className="flex h-screen">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between border-b border-[--color-border] bg-[--color-surface] px-6 py-3">
+          <div className="min-w-0">
+            <SectionLabel number="02" label="Ask" />
+            <h1 className="truncate text-[length:var(--text-h3)] font-medium text-[--color-text]">
+              {convQuery.data?.conversation.title ?? 'New conversation'}
+            </h1>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
+            {panelOpen ? 'Hide sources' : 'Show sources'}
+          </Button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          <div className="mx-auto max-w-[760px] space-y-6">
+            {docsQuery.isLoading || (conversationId && convQuery.isLoading) ? (
+              <div className="space-y-4">
+                <Skeleton className="h-16 w-3/4" />
+                <Skeleton className="h-28 w-full" />
+              </div>
+            ) : readyDocs.length === 0 ? (
+              <EmptyState
+                icon={
+                  <svg
+                    className="h-10 w-10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  >
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                    <path d="M14 2v6h6" />
+                  </svg>
+                }
+                title="Upload a document to start asking questions"
+                description="Once a document finishes indexing in your library, every answer will cite its exact source."
+                ctaLabel="Open library"
+                ctaHref="/library"
+              />
+            ) : localMessages.length === 0 && streamingContent === null ? (
+              <div className="space-y-4 py-8">
+                <h2 className="text-[length:var(--text-h2)] font-semibold text-[--color-text]">
+                  Ask anything in your documents
+                </h2>
+                <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+                  Every answer includes clickable source citations, or refuses if the evidence is
+                  missing.
+                </p>
+                {suggestedPrompts.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {suggestedPrompts.map((prompt) => (
+                      <Button
+                        key={prompt}
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void submitQuestion(prompt)}
+                      >
+                        {prompt}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <MessageList
+                messages={localMessages}
+                streamingContent={streamingContent}
+                streamingCitations={streamingCitations}
+                statusStage={statusStage}
+                selectedMarker={selectedMarker}
+                onSelectCitation={(cits, marker) => {
+                  setActiveCitations(cits);
+                  setSelectedMarker(marker);
+                  setPanelOpen(true);
+                }}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-[--color-border] bg-[--color-bg] px-6 py-4">
+          <div className="mx-auto max-w-[760px] space-y-2.5">
+            <DocScopePicker
+              documents={docsQuery.data ?? []}
+              selectedIds={scopeIds}
+              onChange={setScopeIds}
+            />
+            <Composer
+              value={question}
+              onChange={setQuestion}
+              onSubmit={() => void submitQuestion()}
+              onStop={() => abortRef.current?.abort()}
+              streaming={isStreaming}
+              disabled={readyDocs.length === 0}
+            />
+          </div>
+        </div>
+      </div>
+
+      <SourcesPanel
+        open={panelOpen}
+        citations={activeCitations}
+        selectedMarker={selectedMarker}
+        onClose={() => setPanelOpen(false)}
+      />
+    </div>
+  );
+}
