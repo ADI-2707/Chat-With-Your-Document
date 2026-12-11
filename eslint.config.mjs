@@ -19,7 +19,9 @@ export default tseslint.config(
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        projectService: {
+          allowDefaultProject: ['apps/api/drizzle.config.ts', 'apps/api/vitest.config.ts'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },
