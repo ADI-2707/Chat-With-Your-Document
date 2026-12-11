@@ -60,7 +60,7 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
              └─ SKIP LOCKED -> parse (PDF/DOCX/MD/TXT) -> BGE chunk -> local embed -> atomic switch
 ```
 
-**RAG Pipeline:** Follow-up heuristic expansion → Hybrid exact `pgvector` cosine top-30 + `tsvector` FTS top-30 fused via Reciprocal Rank Fusion (`k=60`) → Local `ms-marco-MiniLM-L-6-v2` cross-encoder rerank → Pre-LLM evidence gate (`RAG_MIN_RERANK_SCORE=0.15`) → Escaped `<source>` prompt (`<= 4K` tokens) → Groq/Ollama streaming with `fallback_passages` on 429/5xx → Server-side citation & numeric cross-check.
+**RAG Pipeline:** Zero-token summary intent check (lazy Outline + Centroid/MMR selection cached in `document_summaries` at `<= 1` LLM call per version) → Follow-up heuristic expansion → Hybrid exact `pgvector` cosine top-30 + `tsvector` FTS top-30 fused via Reciprocal Rank Fusion (`k=60`) → Local `ms-marco-MiniLM-L-6-v2` cross-encoder rerank → Pre-LLM evidence gate (`RAG_MIN_RERANK_SCORE=0.15`) → Escaped `<source>` prompt (`<= 4K` tokens) → Groq/Ollama streaming with `fallback_passages` on 429/5xx → Server-side citation & numeric cross-check.
 
 ## 4. Requirements → Implementation Map
 
@@ -75,20 +75,21 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
 
 ## 5. Key Decisions & Trade-Offs (ADRs)
 
-| ADR | Decision                                                                                               | Trade-Off                                                                                   |
-| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| 01  | **Single PostgreSQL + pgvector store** for relational data, vectors, FTS, `bytea` files, and job queue | Simpler ACID isolation/versioning/deletion vs. scaling beyond single-node storage           |
-| 02  | **Forced RLS + `lens_app` (`NOBYPASSRLS`) + `withUser()` + composite FKs**                             | Every tenant query requires transaction wrapper overhead; fails closed on bugs              |
-| 03  | **Pre-LLM evidence gate + server-side citation & number checks**                                       | Tunable false-refusal rate in exchange for zero uncited answers                             |
-| 04  | **Postgres `SKIP LOCKED` job queue** instead of Redis/BullMQ                                           | Lower peak throughput; zero extra infrastructure                                            |
-| 05  | **Exact per-user vector search (no HNSW)**                                                             | Correct under tenant filtering; revisit past ~100K chunks per user                          |
-| 06  | **Local quantized ONNX embeddings & reranker (`@huggingface/transformers`)**                           | CPU cost during ingest; document text never leaves the server for embedding                 |
-| 07  | **Explicit version prompt + purge old chunks/bytes on switch**                                         | Strongest stale-answer prevention; no rollback without re-upload                            |
-| 08  | **Document deletion also redacts derived chat answers**                                                | Chat history loses answers sourced from deleted documents                                   |
-| 09  | **Heuristic follow-up query expansion (no LLM rewrite)**                                               | Halves LLM quota usage; complex coreferences can miss context                               |
-| 10  | **Automatic `fallback_passages` mode on 429/5xx/timeout**                                              | Graceful cited quotes without prose when upstream LLM is unavailable                        |
-| 11  | **Opaque DB sessions (SHA-256) + Argon2id (OWASP parameters)**                                         | One DB read per request; instant revocation and timing-safe checks                          |
-| 12  | **Same-origin Next.js `/api/*` rewrite proxy**                                                         | One extra local hop; eliminates CORS surface and enables first-party `SameSite=Lax` cookies |
+| ADR | Decision                                                                                               | Trade-Off                                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| 01  | **Single PostgreSQL + pgvector store** for relational data, vectors, FTS, `bytea` files, and job queue | Simpler ACID isolation/versioning/deletion vs. scaling beyond single-node storage                         |
+| 02  | **Forced RLS + `lens_app` (`NOBYPASSRLS`) + `withUser()` + composite FKs**                             | Every tenant query requires transaction wrapper overhead; fails closed on bugs                            |
+| 03  | **Pre-LLM evidence gate + server-side citation & number checks**                                       | Tunable false-refusal rate in exchange for zero uncited answers                                           |
+| 04  | **Postgres `SKIP LOCKED` job queue** instead of Redis/BullMQ                                           | Lower peak throughput; zero extra infrastructure                                                          |
+| 05  | **Exact per-user vector search (no HNSW)**                                                             | Correct under tenant filtering; revisit past ~100K chunks per user                                        |
+| 06  | **Local quantized ONNX embeddings & reranker (`@huggingface/transformers`)**                           | CPU cost during ingest; document text never leaves the server for embedding                               |
+| 07  | **Explicit version prompt + purge old chunks/bytes on switch**                                         | Strongest stale-answer prevention; no rollback without re-upload                                          |
+| 08  | **Document deletion also redacts derived chat answers**                                                | Chat history loses answers sourced from deleted documents                                                 |
+| 09  | **Heuristic follow-up query expansion (no LLM rewrite)**                                               | Halves LLM quota usage; complex coreferences can miss context                                             |
+| 10  | **Automatic `fallback_passages` mode on 429/5xx/timeout**                                              | Graceful cited quotes without prose when upstream LLM is unavailable                                      |
+| 11  | **Opaque DB sessions (SHA-256) + Argon2id (OWASP parameters)**                                         | One DB read per request; instant revocation and timing-safe checks                                        |
+| 12  | **Same-origin Next.js `/api/*` rewrite proxy**                                                         | One extra local hop; eliminates CORS surface and enables first-party `SameSite=Lax` cookies               |
+| 13  | **Lazy Outline + Centroid-MMR summarization + `document_summaries` version cache**                     | Long docs summarize sampled key sections rather than every page; keeps usage at <= 1 LLM call per version |
 
 ## 6. Evaluation Results (`eval/RESULTS.md`)
 
@@ -124,7 +125,7 @@ Evaluated across 20 fixture questions (12 answerable including multi-page table 
 
 - **OCR for scanned PDFs** (detects `NO_TEXT_LAYER` / `SCANNED_PDF` and surfaces warnings/errors instead of slow/error-prone CPU OCR).
 - **Email verification, password reset, OAuth/SSO, and multi-user teams/sharing** (out of 24-hour scope; single-owner isolation keeps guarantees provable).
-- **LLM query rewriting, HyDE, or document auto-summarization** (preserves free-tier LLM quota).
+- **LLM query rewriting, HyDE, or eager upload-time summarization** (summaries run lazily on request via 1 cached call to preserve free-tier quota).
 - **External vector DBs, LangChain/LlamaIndex, Redis, S3/R2, dark mode**.
 
 ## 9. Biggest Risks
