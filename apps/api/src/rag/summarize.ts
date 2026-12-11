@@ -399,6 +399,48 @@ export async function selectSummarySourcesForDocument(
   return pickSummaryChunks(records, maxTokens);
 }
 
+const MAX_MULTI_DOC_SUMMARY_DOCS = 6;
+
+export async function selectMultiDocSummarySources(
+  userId: string,
+  docs: ReadySummaryDocument[],
+  maxTokens = SUMMARY_SOURCE_TOKEN_BUDGET,
+): Promise<{
+  includedDocs: ReadySummaryDocument[];
+  selection: SelectedSummarySources;
+}> {
+  const includedDocs = docs.slice(0, MAX_MULTI_DOC_SUMMARY_DOCS);
+  if (includedDocs.length === 0) {
+    return {
+      includedDocs: [],
+      selection: { coverageMode: 'full', totalChunkCount: 0, candidates: [] },
+    };
+  }
+
+  const perDocBudget = Math.max(400, Math.floor(maxTokens / includedDocs.length));
+  const combinedCandidates: RerankedCandidate[] = [];
+  let totalChunkCount = 0;
+  let allFull = docs.length <= includedDocs.length;
+
+  for (const doc of includedDocs) {
+    const selected = await selectSummarySourcesForDocument(userId, doc, perDocBudget);
+    totalChunkCount += selected.totalChunkCount;
+    if (selected.coverageMode === 'sampled') {
+      allFull = false;
+    }
+    combinedCandidates.push(...selected.candidates);
+  }
+
+  return {
+    includedDocs,
+    selection: {
+      coverageMode: allFull ? 'full' : 'sampled',
+      totalChunkCount,
+      candidates: combinedCandidates,
+    },
+  };
+}
+
 export const SUMMARY_SYSTEM_PROMPT = [
   "You are Lens, a careful assistant that summarizes ONLY what is written inside the user's <source> elements.",
   '',

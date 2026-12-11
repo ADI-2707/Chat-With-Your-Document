@@ -23,7 +23,10 @@ import {
   getCachedVersionSummary,
   listReadyDocumentsForSummary,
   saveCachedVersionSummary,
+  selectMultiDocSummarySources,
   selectSummarySourcesForDocument,
+  type ReadySummaryDocument,
+  type SelectedSummarySources,
 } from '../rag/summarize.js';
 import { rerankCandidates } from '../rag/rerank.js';
 import { buildRetrievalQuery, retrieveCandidates } from '../rag/retrieve.js';
@@ -256,12 +259,133 @@ export async function persistAssistantAnswer(params: {
   });
 }
 
+async function executeSummaryStream(params: {
+  userId: string;
+  conversationId: string;
+  question: string;
+  documentIds?: string[];
+  docs: ReadySummaryDocument[];
+  selected: SelectedSummarySources;
+  startMs: number;
+  signal?: AbortSignal;
+  sendEvent: (event: string, data: unknown) => void;
+  llmBaseUrlOverride?: string;
+  llmApiKeyOverride?: string;
+  onVerifiedAnswer?: (content: string, citations: CitationDto[]) => Promise<void>;
+}): Promise<SseFinalEvent | null> {
+  if (params.selected.candidates.length === 0) {
+    const content = "I couldn't find this in your documents.";
+    const saved = await persistAssistantAnswer({
+      userId: params.userId,
+      conversationId: params.conversationId,
+      kind: 'not_found',
+      content,
+      scopeDocumentIds: params.documentIds,
+      citations: [],
+    });
+    const finalPayload: SseFinalEvent = {
+      messageId: saved.messageId,
+      kind: 'not_found',
+      content,
+      citations: [],
+      unverifiedSentences: [],
+      closestPassages: [],
+      reason: 'no_match',
+    };
+    params.sendEvent('final', finalPayload);
+    return finalPayload;
+  }
+
+  const prompt = await buildSummaryPrompt({
+    docs: params.docs,
+    candidates: params.selected.candidates,
+    coverageMode: params.selected.coverageMode,
+    question: params.question,
+  });
+
+  const sourceItems: SseSourceItem[] = prompt.includedSources.map((s) => ({
+    marker: s.marker,
+    documentId: s.candidate.documentId,
+    title: s.candidate.documentTitle,
+    versionNo: s.candidate.versionNo,
+    pageFrom: s.candidate.pageFrom,
+    pageTo: s.candidate.pageTo,
+    snippet: s.candidate.content.slice(0, 400),
+  }));
+  params.sendEvent('sources', sourceItems);
+  params.sendEvent('status', { stage: 'writing' });
+
+  const llmStart = performance.now();
+  const generated = await streamLlmAnswer({
+    messages: prompt.messages,
+    sources: prompt.includedSources,
+    signal: params.signal,
+    onToken: (t) => params.sendEvent('token', { t }),
+    llmBaseUrlOverride: params.llmBaseUrlOverride,
+    llmApiKeyOverride: params.llmApiKeyOverride,
+  });
+
+  if (generated.aborted) {
+    return null;
+  }
+
+  const verified = verifyGeneratedAnswer({
+    rawText: generated.text,
+    sources: prompt.includedSources,
+    initialMode: generated.mode,
+  });
+
+  const saved = await persistAssistantAnswer({
+    userId: params.userId,
+    conversationId: params.conversationId,
+    kind: verified.kind,
+    content: verified.content,
+    scopeDocumentIds: params.documentIds,
+    citations: verified.citations,
+  });
+
+  if (verified.kind === 'answer' && saved.citations.length > 0 && params.onVerifiedAnswer) {
+    await params.onVerifiedAnswer(verified.content, saved.citations);
+  }
+
+  logger.info(
+    {
+      userId: params.userId,
+      conversationId: params.conversationId,
+      docCount: params.docs.length,
+      coverageMode: params.selected.coverageMode,
+      cacheHit: false,
+      kind: verified.kind,
+      llmMs: Math.round(performance.now() - llmStart),
+      totalMs: Math.round(performance.now() - params.startMs),
+    },
+    'Document summary completed',
+  );
+
+  const finalPayload: SseFinalEvent = {
+    messageId: saved.messageId,
+    kind: verified.kind,
+    content: verified.content,
+    citations: saved.citations,
+    unverifiedSentences: verified.unverifiedSentences,
+    ...(verified.kind === 'not_found'
+      ? {
+          closestPassages: [],
+          reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
+        }
+      : {}),
+  };
+
+  params.sendEvent('final', finalPayload);
+  return finalPayload;
+}
+
 async function runSingleDocumentSummaryTurn(params: {
   userId: string;
   conversationId: string;
   question: string;
   documentIds?: string[];
-  targetDoc: Awaited<ReturnType<typeof listReadyDocumentsForSummary>>[number];
+  targetDoc: ReadySummaryDocument;
   startMs: number;
   signal?: AbortSignal;
   sendEvent: (event: string, data: unknown) => void;
@@ -317,130 +441,40 @@ async function runSingleDocumentSummaryTurn(params: {
 
   params.sendEvent('status', { stage: 'reading' });
   const selected = await selectSummarySourcesForDocument(params.userId, params.targetDoc);
-  if (selected.candidates.length === 0) {
-    const content = "I couldn't find this in your documents.";
-    const saved = await persistAssistantAnswer({
-      userId: params.userId,
-      conversationId: params.conversationId,
-      kind: 'not_found',
-      content,
-      scopeDocumentIds: params.documentIds,
-      citations: [],
-    });
-    const finalPayload: SseFinalEvent = {
-      messageId: saved.messageId,
-      kind: 'not_found',
-      content,
-      citations: [],
-      unverifiedSentences: [],
-      closestPassages: [],
-      reason: 'no_match',
-    };
-    params.sendEvent('final', finalPayload);
-    return finalPayload;
-  }
-
-  const prompt = await buildSummaryPrompt({
-    docs: [params.targetDoc],
-    candidates: selected.candidates,
-    coverageMode: selected.coverageMode,
-    question: params.question,
-  });
-
-  const sourceItems: SseSourceItem[] = prompt.includedSources.map((s) => ({
-    marker: s.marker,
-    documentId: s.candidate.documentId,
-    title: s.candidate.documentTitle,
-    versionNo: s.candidate.versionNo,
-    pageFrom: s.candidate.pageFrom,
-    pageTo: s.candidate.pageTo,
-    snippet: s.candidate.content.slice(0, 400),
-  }));
-  params.sendEvent('sources', sourceItems);
-  params.sendEvent('status', { stage: 'writing' });
-
-  const llmStart = performance.now();
-  const generated = await streamLlmAnswer({
-    messages: prompt.messages,
-    sources: prompt.includedSources,
-    signal: params.signal,
-    onToken: (t) => params.sendEvent('token', { t }),
-    llmBaseUrlOverride: params.llmBaseUrlOverride,
-    llmApiKeyOverride: params.llmApiKeyOverride,
-  });
-
-  if (generated.aborted) {
-    return null;
-  }
-
-  const verified = verifyGeneratedAnswer({
-    rawText: generated.text,
-    sources: prompt.includedSources,
-    initialMode: generated.mode,
-  });
-
-  const saved = await persistAssistantAnswer({
+  return executeSummaryStream({
     userId: params.userId,
     conversationId: params.conversationId,
-    kind: verified.kind,
-    content: verified.content,
-    scopeDocumentIds: params.documentIds,
-    citations: verified.citations,
-  });
-
-  if (verified.kind === 'answer' && verified.citations.length > 0) {
-    await saveCachedVersionSummary({
-      userId: params.userId,
-      documentId: params.targetDoc.documentId,
-      versionId: params.targetDoc.versionId,
-      coverageMode: selected.coverageMode,
-      chunkCount: selected.totalChunkCount,
-      content: verified.content,
-      citations: verified.citations.map((c) => ({
-        marker: c.marker,
-        documentId: c.documentId ?? params.targetDoc.documentId,
-        versionId: c.versionId ?? params.targetDoc.versionId,
-        chunkId: c.chunkId,
-        documentTitle: c.documentTitle ?? params.targetDoc.documentTitle,
-        versionNo: c.versionNo ?? params.targetDoc.versionNo,
-        pageFrom: c.pageFrom,
-        pageTo: c.pageTo,
-        snippet: c.snippet ?? '',
-      })),
-    });
-  }
-
-  logger.info(
-    {
-      userId: params.userId,
-      conversationId: params.conversationId,
-      documentId: params.targetDoc.documentId,
-      versionId: params.targetDoc.versionId,
-      coverageMode: selected.coverageMode,
-      cacheHit: false,
-      kind: verified.kind,
-      llmMs: Math.round(performance.now() - llmStart),
-      totalMs: Math.round(performance.now() - params.startMs),
+    question: params.question,
+    documentIds: params.documentIds,
+    docs: [params.targetDoc],
+    selected,
+    startMs: params.startMs,
+    signal: params.signal,
+    sendEvent: params.sendEvent,
+    llmBaseUrlOverride: params.llmBaseUrlOverride,
+    llmApiKeyOverride: params.llmApiKeyOverride,
+    onVerifiedAnswer: async (content, verifiedCitations) => {
+      await saveCachedVersionSummary({
+        userId: params.userId,
+        documentId: params.targetDoc.documentId,
+        versionId: params.targetDoc.versionId,
+        coverageMode: selected.coverageMode,
+        chunkCount: selected.totalChunkCount,
+        content,
+        citations: verifiedCitations.map((c) => ({
+          marker: c.marker,
+          documentId: c.documentId ?? params.targetDoc.documentId,
+          versionId: c.versionId ?? params.targetDoc.versionId,
+          chunkId: c.chunkId,
+          documentTitle: c.documentTitle ?? params.targetDoc.documentTitle,
+          versionNo: c.versionNo ?? params.targetDoc.versionNo,
+          pageFrom: c.pageFrom,
+          pageTo: c.pageTo,
+          snippet: c.snippet ?? '',
+        })),
+      });
     },
-    'Document summary completed',
-  );
-
-  const finalPayload: SseFinalEvent = {
-    messageId: saved.messageId,
-    kind: verified.kind,
-    content: verified.content,
-    citations: saved.citations,
-    unverifiedSentences: verified.unverifiedSentences,
-    ...(verified.kind === 'not_found'
-      ? {
-          closestPassages: [],
-          reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
-        }
-      : {}),
-  };
-
-  params.sendEvent('final', finalPayload);
-  return finalPayload;
+  });
 }
 
 export async function runChatTurn(params: {
@@ -551,6 +585,22 @@ export async function runChatTurn(params: {
         llmApiKeyOverride: params.llmApiKeyOverride,
       });
     }
+
+    params.sendEvent('status', { stage: 'reading' });
+    const multi = await selectMultiDocSummarySources(params.userId, readyDocs);
+    return executeSummaryStream({
+      userId: params.userId,
+      conversationId: params.conversationId,
+      question: params.content,
+      documentIds: params.documentIds,
+      docs: multi.includedDocs,
+      selected: multi.selection,
+      startMs,
+      signal: params.signal,
+      sendEvent: params.sendEvent,
+      llmBaseUrlOverride: params.llmBaseUrlOverride,
+      llmApiKeyOverride: params.llmApiKeyOverride,
+    });
   }
 
   const retrievalQuery = buildRetrievalQuery(params.content, context.previousUser);
