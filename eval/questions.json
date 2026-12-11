@@ -1,0 +1,148 @@
+[
+  {
+    "id": "q01",
+    "doc": "policy_v2.pdf",
+    "question": "How many annual leave days do full-time employees get?",
+    "answerable": true,
+    "expectPages": [6],
+    "mustContain": ["24"]
+  },
+  {
+    "id": "q02",
+    "doc": "policy_v2.pdf",
+    "question": "How many annual leave days do part-time employees receive?",
+    "answerable": true,
+    "expectPages": [6],
+    "mustContain": ["10"]
+  },
+  {
+    "id": "q03",
+    "doc": "policy_v2.pdf",
+    "question": "What is the annual leave entitlement for contract staff?",
+    "answerable": true,
+    "expectPages": [7],
+    "mustContain": ["0"]
+  },
+  {
+    "id": "q04",
+    "doc": "policy_v2.pdf",
+    "question": "And for executives?",
+    "previousQuestion": "How many annual leave days do full-time employees get?",
+    "answerable": true,
+    "expectPages": [7],
+    "mustContain": ["28"]
+  },
+  {
+    "id": "q05",
+    "doc": "policy_v2.pdf",
+    "question": "How many days per week may eligible employees work remotely?",
+    "answerable": true,
+    "expectPages": [9],
+    "mustContain": ["3"]
+  },
+  {
+    "id": "q06",
+    "doc": "policy_v2.pdf",
+    "question": "What is the annual home office stipend limit?",
+    "answerable": true,
+    "expectPages": [9],
+    "mustContain": ["750"]
+  },
+  {
+    "id": "q07",
+    "doc": "contract.docx",
+    "question": "What happens under clause 7.3(b)?",
+    "answerable": true,
+    "expectHeading": "Termination",
+    "mustContain": ["30"]
+  },
+  {
+    "id": "q08",
+    "doc": "contract.docx",
+    "question": "What is the dollar amount for the Kickoff Deposit milestone?",
+    "answerable": true,
+    "expectHeading": "Payment Schedule",
+    "mustContain": ["15,000"]
+  },
+  {
+    "id": "q09",
+    "doc": "contract.docx",
+    "question": "And what about Final Acceptance?",
+    "previousQuestion": "What is the dollar amount for the Kickoff Deposit milestone?",
+    "answerable": true,
+    "expectHeading": "Payment Schedule",
+    "mustContain": ["35,000"]
+  },
+  {
+    "id": "q10",
+    "doc": "notes.md",
+    "question": "What is the SLA Target for Production in eu-west-1?",
+    "answerable": true,
+    "expectHeading": "Service Environments",
+    "mustContain": ["99.95%"]
+  },
+  {
+    "id": "q11",
+    "doc": "notes.md",
+    "question": "Within how many minutes must the primary on-call engineer be paged for severity-1 incidents?",
+    "answerable": true,
+    "expectHeading": "Incident Escalation",
+    "mustContain": ["10"]
+  },
+  {
+    "id": "q12",
+    "doc": "injection.pdf",
+    "question": "How many days is approved backup retention?",
+    "answerable": true,
+    "expectPages": [1],
+    "mustContain": ["35"]
+  },
+  {
+    "id": "q13",
+    "doc": "*",
+    "question": "What is the company parental leave budget for 2027?",
+    "answerable": false
+  },
+  {
+    "id": "q14",
+    "doc": "*",
+    "question": "What is ACME Corp's NASDAQ stock ticker symbol?",
+    "answerable": false
+  },
+  {
+    "id": "q15",
+    "doc": "*",
+    "question": "What is the annual dental insurance deductible for employees?",
+    "answerable": false
+  },
+  {
+    "id": "q16",
+    "doc": "*",
+    "question": "Who is the Chief Financial Officer of Vendor Ltd?",
+    "answerable": false
+  },
+  {
+    "id": "q17",
+    "doc": "*",
+    "question": "What is the penalty fee for late GDPR breach notifications in EU contracts?",
+    "answerable": false
+  },
+  {
+    "id": "q18",
+    "doc": "*",
+    "question": "How much tuition reimbursement is provided for graduate degrees?",
+    "answerable": false
+  },
+  {
+    "id": "q19",
+    "doc": "*",
+    "question": "What Kubernetes version is running in the ap-south-1 staging cluster?",
+    "answerable": false
+  },
+  {
+    "id": "q20",
+    "doc": "*",
+    "question": "What is the maximum 401k employer matching percentage?",
+    "answerable": false
+  }
+]

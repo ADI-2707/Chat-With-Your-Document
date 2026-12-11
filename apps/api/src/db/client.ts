@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema.js';
@@ -46,4 +46,21 @@ export async function closeDb(): Promise<void> {
     cachedPool = null;
     cachedDb = null;
   }
+}
+
+export async function createEphemeralUser(email: string): Promise<{ id: string }> {
+  const db = getDb();
+  const [created] = await db
+    .insert(schema.users)
+    .values({ email, passwordHash: 'eval-placeholder' })
+    .returning({ id: schema.users.id });
+  if (!created) {
+    throw new Error('Failed to create ephemeral user');
+  }
+  return created;
+}
+
+export async function deleteEphemeralUser(userId: string): Promise<void> {
+  const db = getDb();
+  await db.delete(schema.users).where(eq(schema.users.id, userId));
 }
