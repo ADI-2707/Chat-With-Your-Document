@@ -42,7 +42,7 @@ function parseSseEvents(raw: string): Array<{ event: string; data: unknown }> {
 describe('SSE chat endpoints and stub LLM orchestration', () => {
   let stubServer: Server;
   let stubBaseUrl = '';
-  let stubMode: 'answer' | 'rate_limit' = 'answer';
+  let stubMode: 'answer' | 'rate_limit' | 'unverified_number' | 'uncited' = 'answer';
   let llmCallCount = 0;
 
   const createdUserIds: string[] = [];
@@ -60,12 +60,22 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
       }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/event-stream');
-      res.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: 'Full-time staff get 24 days ' } }] })}\n\n`,
-      );
-      res.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: 'of annual leave [S1].' } }] })}\n\n`,
-      );
+      if (stubMode === 'unverified_number') {
+        res.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'Full-time staff get 99 days of annual leave [S1].' } }] })}\n\n`,
+        );
+      } else if (stubMode === 'uncited') {
+        res.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'Full-time staff get 24 days.' } }] })}\n\n`,
+        );
+      } else {
+        res.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'Full-time staff get 24 days ' } }] })}\n\n`,
+        );
+        res.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'of annual leave [S1].' } }] })}\n\n`,
+        );
+      }
       res.write('data: [DONE]\n\n');
       res.end();
     });
@@ -173,6 +183,37 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.conversation.title).toContain('How many annual leave days');
     expect(detail.body.messages).toHaveLength(6);
+
+    stubMode = 'unverified_number';
+    const unverifiedRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'How many annual leave days do full-time employees get?' });
+    expect(unverifiedRes.status).toBe(200);
+
+    stubMode = 'uncited';
+    const uncitedRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'How many annual leave days do full-time employees get?' });
+    expect(uncitedRes.status).toBe(200);
+
+    const reloaded = await request(app).get(`/conversations/${convId}`).set('Cookie', cookie);
+    expect(reloaded.status).toBe(200);
+    expect(reloaded.body.messages).toHaveLength(10);
+    const persistedUnverified = reloaded.body.messages[7] as {
+      unverifiedSentences: Array<{ unverifiedNumbers: string[] }>;
+    };
+    expect(persistedUnverified.unverifiedSentences).toHaveLength(1);
+    expect(persistedUnverified.unverifiedSentences[0]?.unverifiedNumbers).toEqual(['99']);
+    const persistedUncited = reloaded.body.messages[9] as {
+      kind: string;
+      closestPassages: Array<{ documentId: string }>;
+    };
+    expect(persistedUncited.kind).toBe('not_found');
+    expect(persistedUncited.closestPassages.length).toBeGreaterThan(0);
 
     llmCallCount = 0;
     stubMode = 'answer';

@@ -19,6 +19,7 @@ import {
   users,
 } from '../src/db/schema.js';
 import { processIngestionJob } from '../src/ingest/pipeline.js';
+import { persistAssistantAnswer } from '../src/chat/service.js';
 import { runWorkerCycle } from '../src/worker.js';
 import { FIXTURES_OUT_DIR, generateAllFixtures } from './fixtures/generate.js';
 import { cleanupTestConnections, deleteTestUsers, getOwnerPool, withUser } from './helpers.js';
@@ -112,6 +113,27 @@ describe('Transactional deletion and answer redaction', () => {
       .send({ content: 'Summarize this document' });
     expect(summaryRes.status).toBe(200);
 
+    await persistAssistantAnswer({
+      userId,
+      conversationId: convId,
+      kind: 'not_found',
+      content: "I couldn't find this in your documents.",
+      scopeDocumentIds: [docId],
+      closestPassages: [
+        {
+          documentId: docId,
+          documentTitle: 'policy_v2',
+          versionId,
+          versionNo: 1,
+          pageFrom: 1,
+          pageTo: 1,
+          snippet: 'Sensitive snippet to scrub on deletion.',
+          score: 0.1,
+        },
+      ],
+      citations: [],
+    });
+
     const owner = getOwnerPool();
     const summaryBeforeDel = await owner.query<{ cnt: number }>(
       'SELECT count(*)::int AS cnt FROM document_summaries WHERE document_id = $1',
@@ -161,6 +183,11 @@ describe('Transactional deletion and answer redaction', () => {
     const assistantMsg = redactedState.msgRows.find((m) => m.role === 'assistant');
     expect(assistantMsg?.kind).toBe('redacted');
     expect(assistantMsg?.content).toContain('deleted');
+    expect(
+      redactedState.msgRows.every(
+        (m) => m.closestPassages.length === 0 && m.unverifiedSentences.length === 0,
+      ),
+    ).toBe(true);
     expect(redactedState.citRows[0]?.snippet).toBeNull();
     expect(redactedState.citRows[0]?.documentTitle).toBeNull();
     expect(redactedState.citRows[0]?.documentId).toBeNull();

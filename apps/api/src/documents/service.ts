@@ -542,8 +542,23 @@ export async function deleteDocument(userId: string, docId: string): Promise<voi
       .set({
         content: 'This answer used a document that has since been deleted.',
         kind: 'redacted',
+        unverifiedSentences: [],
+        closestPassages: [],
       })
       .where(and(eq(messages.userId, userId), inArray(messages.id, affectedMessages)));
+
+    const passageFilter = JSON.stringify([{ documentId: docId }]);
+    await tx
+      .update(messages)
+      .set({
+        closestPassages: [],
+      })
+      .where(
+        and(
+          eq(messages.userId, userId),
+          sql`${messages.closestPassages} @> ${passageFilter}::jsonb`,
+        ),
+      );
 
     await tx
       .update(citations)
