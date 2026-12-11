@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "concurrently -n web,api,worker -c blue,green,yellow \"pnpm --filter web dev\" \"pnpm --filter api dev\" \"pnpm --filter api worker\"",
     "build": "pnpm --filter @lens/shared build && pnpm --filter api build && pnpm --filter web build",
-    "lint": "eslint .",
+    "lint": "eslint . --no-error-on-unmatched-pattern",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter api test",

@@ -1,4 +1,4 @@
 packages:
-  - "apps/*"
-  - "packages/*"
-  - "eval"
+  - 'apps/*'
+  - 'packages/*'
+  - 'eval'

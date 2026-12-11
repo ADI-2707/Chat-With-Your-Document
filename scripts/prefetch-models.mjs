@@ -6,15 +6,11 @@ import { mkdir } from 'node:fs/promises';
 
 const requireFromApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const transformersEntry = requireFromApi.resolve('@huggingface/transformers');
-const {
-  AutoModelForSequenceClassification,
-  AutoTokenizer,
-  env,
-  pipeline,
-} = await import(pathToFileURL(transformersEntry).href);
+const { AutoModelForSequenceClassification, AutoTokenizer, env, pipeline } = await import(
+  pathToFileURL(transformersEntry).href
+);
 
-const cacheDir =
-  process.env.MODELS_CACHE_DIR || path.join(os.homedir(), '.cache', 'lens-models');
+const cacheDir = process.env.MODELS_CACHE_DIR || path.join(os.homedir(), '.cache', 'lens-models');
 const embedModel = process.env.EMBED_MODEL || 'Xenova/bge-small-en-v1.5';
 const rerankModel = process.env.RERANK_MODEL || 'Xenova/ms-marco-MiniLM-L-6-v2';
 
