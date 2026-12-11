@@ -1,3 +1,42 @@
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { withUser } from '../db/client.js';
+import { chunks, documentVersions, documents, type OutlineRecord } from '../db/schema.js';
+import type { RerankedCandidate } from './rerank.js';
+
+export const SUMMARY_SOURCE_TOKEN_BUDGET = 3200;
+
+export interface ReadySummaryDocument {
+  documentId: string;
+  documentTitle: string;
+  versionId: string;
+  versionNo: number;
+  pageCount: number | null;
+  outline: OutlineRecord[];
+}
+
+export interface SummaryChunkRecord {
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  versionId: string;
+  versionNo: number;
+  ord: number;
+  kind: 'text' | 'table';
+  headingPath: string;
+  pageFrom: number | null;
+  pageTo: number | null;
+  content: string;
+  embedText: string;
+  tokenCount: number;
+  embedding: number[];
+}
+
+export interface SelectedSummarySources {
+  coverageMode: 'full' | 'sampled';
+  totalChunkCount: number;
+  candidates: RerankedCandidate[];
+}
+
 const SUMMARY_TRIGGER_PATTERN =
   /\b(summari[sz]e|summary|describe|overview|tl;?dr|takeaways?|main\s+points?|what\s+(?:is|are)\s+(?:this|the)\s+(?:doc|document|file|pdf|report|it)\s+about)\b/i;
 
@@ -81,4 +120,266 @@ export function detectSummaryIntent(question: string): boolean {
 
   const specificTokens = tokens.filter((token) => !GENERIC_SUMMARY_WORDS.has(token));
   return specificTokens.length === 0;
+}
+
+function cosineSimilarity(a: number[], b: number[]): number {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) {
+    return 0;
+  }
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < len; i++) {
+    const va = a[i] ?? 0;
+    const vb = b[i] ?? 0;
+    dot += va * vb;
+    normA += va * va;
+    normB += vb * vb;
+  }
+  if (normA === 0 || normB === 0) {
+    return 0;
+  }
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+function computeCentroid(vectors: number[][]): number[] {
+  const dim = vectors[0]?.length ?? 0;
+  if (dim === 0) {
+    return [];
+  }
+  const centroid = new Array<number>(dim).fill(0);
+  for (const vec of vectors) {
+    for (let i = 0; i < dim; i++) {
+      centroid[i] = (centroid[i] ?? 0) + (vec[i] ?? 0);
+    }
+  }
+  const count = vectors.length;
+  for (let i = 0; i < dim; i++) {
+    centroid[i] = (centroid[i] ?? 0) / count;
+  }
+  return centroid;
+}
+
+function resolveSectionBucket(chunk: SummaryChunkRecord): string {
+  const topHeading = chunk.headingPath.split('>')[0]?.trim();
+  if (topHeading) {
+    return `heading:${topHeading.toLowerCase()}`;
+  }
+  if (chunk.pageFrom !== null) {
+    return `page:${Math.floor((chunk.pageFrom - 1) / 5)}`;
+  }
+  return `ord:${Math.floor(chunk.ord / 4)}`;
+}
+
+function toRerankedCandidate(chunk: SummaryChunkRecord): RerankedCandidate {
+  return {
+    chunkId: chunk.chunkId,
+    documentId: chunk.documentId,
+    documentTitle: chunk.documentTitle,
+    versionId: chunk.versionId,
+    versionNo: chunk.versionNo,
+    kind: chunk.kind,
+    headingPath: chunk.headingPath,
+    pageFrom: chunk.pageFrom,
+    pageTo: chunk.pageTo,
+    content: chunk.content,
+    embedText: chunk.embedText,
+    tokenCount: chunk.tokenCount,
+    rrfScore: 1,
+    rerankScore: 1,
+  };
+}
+
+export function pickSummaryChunks(
+  allChunks: SummaryChunkRecord[],
+  maxTokens = SUMMARY_SOURCE_TOKEN_BUDGET,
+): SelectedSummarySources {
+  const sorted = [...allChunks].sort((a, b) => a.ord - b.ord);
+  if (sorted.length === 0) {
+    return { coverageMode: 'full', totalChunkCount: 0, candidates: [] };
+  }
+
+  const totalTokens = sorted.reduce((sum, chunk) => sum + Math.max(1, chunk.tokenCount), 0);
+  if (totalTokens <= maxTokens) {
+    return {
+      coverageMode: 'full',
+      totalChunkCount: sorted.length,
+      candidates: sorted.map(toRerankedCandidate),
+    };
+  }
+
+  const chosen: SummaryChunkRecord[] = [];
+  const chosenIds = new Set<string>();
+  let usedTokens = 0;
+
+  const first = sorted[0];
+  if (first) {
+    chosen.push(first);
+    chosenIds.add(first.chunkId);
+    usedTokens += Math.max(1, first.tokenCount);
+  }
+
+  const last = sorted.length > 2 ? sorted[sorted.length - 1] : undefined;
+  if (
+    last &&
+    !chosenIds.has(last.chunkId) &&
+    usedTokens + Math.max(1, last.tokenCount) <= maxTokens
+  ) {
+    chosen.push(last);
+    chosenIds.add(last.chunkId);
+    usedTokens += Math.max(1, last.tokenCount);
+  }
+
+  const centroid = computeCentroid(sorted.map((c) => c.embedding));
+  const buckets = new Map<string, SummaryChunkRecord[]>();
+  for (const chunk of sorted) {
+    if (chosenIds.has(chunk.chunkId)) {
+      continue;
+    }
+    const key = resolveSectionBucket(chunk);
+    const list = buckets.get(key) ?? [];
+    list.push(chunk);
+    buckets.set(key, list);
+  }
+
+  const bucketKeys = [...buckets.keys()];
+  let addedInPass = true;
+  while (addedInPass && bucketKeys.length > 0 && usedTokens < maxTokens) {
+    addedInPass = false;
+    for (const key of bucketKeys) {
+      const bucket = buckets.get(key);
+      if (!bucket || bucket.length === 0) {
+        continue;
+      }
+
+      let bestIndex = -1;
+      let bestScore = -Infinity;
+      for (let i = 0; i < bucket.length; i++) {
+        const candidate = bucket[i];
+        if (!candidate) {
+          continue;
+        }
+        const cost = Math.max(1, candidate.tokenCount);
+        if (usedTokens + cost > maxTokens) {
+          continue;
+        }
+        const relevance = cosineSimilarity(candidate.embedding, centroid);
+        let maxRedundancy = 0;
+        for (const picked of chosen) {
+          const sim = cosineSimilarity(candidate.embedding, picked.embedding);
+          if (sim > maxRedundancy) {
+            maxRedundancy = sim;
+          }
+        }
+        const mmrScore = 0.7 * relevance - 0.3 * maxRedundancy;
+        if (mmrScore > bestScore) {
+          bestScore = mmrScore;
+          bestIndex = i;
+        }
+      }
+
+      if (bestIndex >= 0) {
+        const [picked] = bucket.splice(bestIndex, 1);
+        if (picked) {
+          chosen.push(picked);
+          chosenIds.add(picked.chunkId);
+          usedTokens += Math.max(1, picked.tokenCount);
+          addedInPass = true;
+        }
+      }
+    }
+  }
+
+  chosen.sort((a, b) => a.ord - b.ord);
+  return {
+    coverageMode: 'sampled',
+    totalChunkCount: sorted.length,
+    candidates: chosen.map(toRerankedCandidate),
+  };
+}
+
+export async function listReadyDocumentsForSummary(
+  userId: string,
+  scopeDocumentIds?: string[],
+): Promise<ReadySummaryDocument[]> {
+  const scope = scopeDocumentIds && scopeDocumentIds.length > 0 ? scopeDocumentIds : null;
+  return withUser(userId, async (tx) => {
+    const conditions = [eq(documents.userId, userId), isNotNull(documents.currentVersionId)];
+    if (scope) {
+      conditions.push(inArray(documents.id, scope));
+    }
+    const rows = await tx
+      .select({
+        documentId: documents.id,
+        documentTitle: documents.title,
+        versionId: documentVersions.id,
+        versionNo: documentVersions.versionNo,
+        pageCount: documentVersions.pageCount,
+        outline: documentVersions.outline,
+      })
+      .from(documents)
+      .innerJoin(
+        documentVersions,
+        and(
+          eq(documents.currentVersionId, documentVersions.id),
+          eq(documents.userId, documentVersions.userId),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(documents.updatedAt));
+
+    return rows.map((row) => ({
+      documentId: row.documentId,
+      documentTitle: row.documentTitle,
+      versionId: row.versionId,
+      versionNo: row.versionNo,
+      pageCount: row.pageCount,
+      outline: row.outline,
+    }));
+  });
+}
+
+export async function selectSummarySourcesForDocument(
+  userId: string,
+  doc: ReadySummaryDocument,
+  maxTokens = SUMMARY_SOURCE_TOKEN_BUDGET,
+): Promise<SelectedSummarySources> {
+  const rows = await withUser(userId, async (tx) =>
+    tx
+      .select({
+        chunkId: chunks.id,
+        ord: chunks.ord,
+        kind: chunks.kind,
+        headingPath: chunks.headingPath,
+        pageFrom: chunks.pageFrom,
+        pageTo: chunks.pageTo,
+        content: chunks.content,
+        embedText: chunks.embedText,
+        tokenCount: chunks.tokenCount,
+        embedding: chunks.embedding,
+      })
+      .from(chunks)
+      .where(and(eq(chunks.userId, userId), eq(chunks.versionId, doc.versionId)))
+      .orderBy(asc(chunks.ord)),
+  );
+
+  const records: SummaryChunkRecord[] = rows.map((row) => ({
+    chunkId: row.chunkId,
+    documentId: doc.documentId,
+    documentTitle: doc.documentTitle,
+    versionId: doc.versionId,
+    versionNo: doc.versionNo,
+    ord: row.ord,
+    kind: row.kind === 'table' ? 'table' : 'text',
+    headingPath: row.headingPath,
+    pageFrom: row.pageFrom,
+    pageTo: row.pageTo,
+    content: row.content,
+    embedText: row.embedText,
+    tokenCount: row.tokenCount,
+    embedding: row.embedding,
+  }));
+
+  return pickSummaryChunks(records, maxTokens);
 }
