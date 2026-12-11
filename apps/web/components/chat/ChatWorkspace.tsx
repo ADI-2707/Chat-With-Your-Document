@@ -74,13 +74,17 @@ export function ChatWorkspace({
         );
         return convQuery.data.messages.map((m) => {
           const extra = extrasById.get(m.id);
-          return extra
-            ? {
-                ...m,
-                closestPassages: extra.closestPassages,
-                unverifiedSentences: extra.unverifiedSentences,
-              }
-            : m;
+          return {
+            ...m,
+            closestPassages:
+              m.closestPassages && m.closestPassages.length > 0
+                ? m.closestPassages
+                : extra?.closestPassages,
+            unverifiedSentences:
+              m.unverifiedSentences && m.unverifiedSentences.length > 0
+                ? m.unverifiedSentences
+                : extra?.unverifiedSentences,
+          };
         });
       });
       const lastWithCitations = [...convQuery.data.messages]

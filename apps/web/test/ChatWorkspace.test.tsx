@@ -260,4 +260,78 @@ describe('ChatWorkspace', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toBeDisabled();
   });
+
+  it('hydrates persisted unverifiedSentences and closestPassages on conversation reload', async () => {
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Reloaded conversation',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [
+        {
+          id: MSG_ID,
+          role: 'assistant',
+          kind: 'answer',
+          content: 'Employees receive 99 days [S1].',
+          scopeDocumentIds: [DOC_ID],
+          citations: [
+            {
+              id: CIT_ID,
+              marker: 1,
+              documentId: DOC_ID,
+              versionId: VER_ID,
+              chunkId: null,
+              documentTitle: 'Take-Home Brief',
+              versionNo: 1,
+              pageFrom: 1,
+              pageTo: 1,
+              snippet: 'Employees receive 24 days.',
+            },
+          ],
+          unverifiedSentences: [
+            {
+              sentenceIndex: 0,
+              text: 'Employees receive 99 days [S1].',
+              unverifiedNumbers: ['99'],
+            },
+          ],
+          closestPassages: [],
+          createdAt: '2026-12-11T10:01:00.000Z',
+        },
+        {
+          id: '77777777-7777-4777-8777-777777777777',
+          role: 'assistant',
+          kind: 'not_found',
+          content: "I couldn't find this in your documents.",
+          scopeDocumentIds: [DOC_ID],
+          citations: [],
+          unverifiedSentences: [],
+          closestPassages: [
+            {
+              documentId: DOC_ID,
+              documentTitle: 'Take-Home Brief',
+              versionId: VER_ID,
+              versionNo: 1,
+              pageFrom: 2,
+              pageTo: 2,
+              snippet: 'Persisted closest passage from Postgres.',
+              score: 0.11,
+            },
+          ],
+          createdAt: '2026-12-11T10:02:00.000Z',
+        },
+      ],
+    });
+
+    renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    const flaggedNum = await screen.findByText('99');
+    expect(flaggedNum).toHaveAttribute('title', "This number wasn't found in the cited source");
+
+    const toggle = await screen.findByRole('button', { name: 'Closest passages (1)' });
+    fireEvent.click(toggle);
+    expect(screen.getByText('Persisted closest passage from Postgres.')).toBeInTheDocument();
+  });
 });
