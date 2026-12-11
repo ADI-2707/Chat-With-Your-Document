@@ -1,10 +1,179 @@
-import { SectionLabel } from '@/components/ui/SectionLabel';
+'use client';
 
-export default function LibraryPlaceholderPage() {
+import type { UploadMode } from '@lens/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { DocumentRow } from '@/components/library/DocumentRow';
+import { UploadDropzone } from '@/components/library/UploadDropzone';
+import { VersionPrompt, type VersionCandidate } from '@/components/library/VersionPrompt';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SectionLabel } from '@/components/ui/SectionLabel';
+import { Skeleton } from '@/components/ui/Spinner';
+import { ApiError, documentsApi } from '@/lib/api';
+
+export default function LibraryPage() {
+  const queryClient = useQueryClient();
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [candidate, setCandidate] = useState<VersionCandidate | null>(null);
+
+  const docsQuery = useQuery({
+    queryKey: ['documents'],
+    queryFn: documentsApi.list,
+    refetchInterval: (query) => {
+      const items = query.state.data ?? [];
+      const hasActiveJob = items.some(
+        (d) =>
+          d.currentVersion?.status === 'queued' ||
+          d.currentVersion?.status === 'processing' ||
+          d.processingVersion?.status === 'queued' ||
+          d.processingVersion?.status === 'processing',
+      );
+      return hasActiveJob ? 2000 : false;
+    },
+  });
+
+  async function executeUpload(file: File, mode: UploadMode, documentId?: string) {
+    setUploading(true);
+    setProgress(0);
+    try {
+      const response = await documentsApi.upload(file, mode, documentId, setProgress);
+      if (response.needsDecision) {
+        setPendingFile(file);
+        setCandidate(response.candidate);
+        return;
+      }
+      setPendingFile(null);
+      setCandidate(null);
+      toast.success('Document queued for indexing.');
+      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        toast.error(err.message);
+      } else {
+        toast.error('Upload failed.');
+      }
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  const renameMutation = useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) => documentsApi.rename(id, title),
+    onSuccess: async () => {
+      toast.success('Document renamed.');
+      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : 'Rename failed.');
+    },
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: ({ id, versionId }: { id: string; versionId: string }) =>
+      documentsApi.retry(id, versionId),
+    onSuccess: async () => {
+      toast.success('Re-queued document version.');
+      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : 'Retry failed.');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => documentsApi.remove(id),
+    onSuccess: async () => {
+      toast.success('Document and derived answers permanently deleted.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['documents'] }),
+        queryClient.invalidateQueries({ queryKey: ['conversations'] }),
+      ]);
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : 'Delete failed.');
+    },
+  });
+
+  const docs = docsQuery.data ?? [];
+
   return (
-    <div className="mx-auto max-w-4xl p-8">
-      <SectionLabel number="01" label="Library" />
-      <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold">Documents</h1>
+    <div className="mx-auto max-w-4xl space-y-6 p-8">
+      <div>
+        <SectionLabel number="01" label="Library" />
+        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-[--color-text]">
+          Your documents
+        </h1>
+        <p className="mt-1 text-[length:var(--text-small)] text-[--color-text-secondary]">
+          Files are parsed and embedded privately. Only the latest ready version answers questions.
+        </p>
+      </div>
+
+      <UploadDropzone
+        uploading={uploading}
+        progress={progress}
+        onSelectFile={(file) => void executeUpload(file, 'auto')}
+      />
+
+      <div aria-live="polite" className="space-y-3">
+        {docsQuery.isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : docs.length === 0 ? (
+          <EmptyState
+            icon={
+              <svg
+                className="h-10 w-10"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                <path d="M14 2v6h6" />
+              </svg>
+            }
+            title="No documents uploaded yet"
+            description="Upload a PDF, Word document, or Markdown file above to start asking grounded questions."
+          />
+        ) : (
+          docs.map((doc) => (
+            <DocumentRow
+              key={doc.id}
+              doc={doc}
+              onRename={(id, title) => renameMutation.mutate({ id, title })}
+              onRetry={(id, versionId) => retryMutation.mutate({ id, versionId })}
+              onDelete={(id) => deleteMutation.mutate(id)}
+              busyDelete={deleteMutation.isPending}
+              busyRetry={retryMutation.isPending}
+            />
+          ))
+        )}
+      </div>
+
+      <VersionPrompt
+        open={Boolean(candidate)}
+        candidate={candidate}
+        busy={uploading}
+        onClose={() => {
+          setCandidate(null);
+          setPendingFile(null);
+        }}
+        onReplace={() => {
+          if (pendingFile && candidate) {
+            void executeUpload(pendingFile, 'new_version', candidate.documentId);
+          }
+        }}
+        onKeepBoth={() => {
+          if (pendingFile) {
+            void executeUpload(pendingFile, 'new_document');
+          }
+        }}
+      />
     </div>
   );
 }

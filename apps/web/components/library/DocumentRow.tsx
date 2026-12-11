@@ -1,0 +1,204 @@
+'use client';
+
+import { ERROR_MESSAGES, type DocumentListItem, type ErrorCode } from '@lens/shared';
+import { useState, type FormEvent } from 'react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Dialog } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
+import { StatusBadge } from './StatusBadge';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function DocumentRow({
+  doc,
+  onRename,
+  onRetry,
+  onDelete,
+  busyDelete,
+  busyRetry,
+}: {
+  doc: DocumentListItem;
+  onRename: (id: string, title: string) => void;
+  onRetry: (id: string, versionId: string) => void;
+  onDelete: (id: string) => void;
+  busyDelete: boolean;
+  busyRetry: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(doc.title);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const active = doc.processingVersion ?? doc.currentVersion;
+  const warnings = doc.currentVersion?.warnings ?? [];
+
+  function submitRename(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = draftTitle.trim();
+    if (trimmed && trimmed !== doc.title) {
+      onRename(doc.id, trimmed);
+    }
+    setEditing(false);
+  }
+
+  const failedErrorText =
+    active?.status === 'failed' && active.errorCode
+      ? (ERROR_MESSAGES[active.errorCode as ErrorCode] ?? ERROR_MESSAGES.PARSE_FAILED)
+      : null;
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          {editing ? (
+            <form onSubmit={submitRename} className="flex items-center gap-2">
+              <Input
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                aria-label="Document title"
+                className="h-8 max-w-sm"
+                autoFocus
+              />
+              <Button type="submit" size="sm">
+                Save
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraftTitle(doc.title);
+                  setEditing(false);
+                }}
+              >
+                Cancel
+              </Button>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-[length:var(--text-h3)] font-medium text-[--color-text]">
+                {doc.title}
+              </h2>
+              {active ? (
+                <span className="font-mono text-[length:var(--text-micro)] text-[--color-text-secondary]">
+                  v{active.versionNo}
+                </span>
+              ) : null}
+              {active ? <StatusBadge status={active.status} /> : null}
+            </div>
+          )}
+
+          {doc.currentVersion ? (
+            <div className="flex flex-wrap items-center gap-3 text-[length:var(--text-small)] text-[--color-text-secondary]">
+              <span className="font-mono">{formatBytes(doc.currentVersion.byteSize)}</span>
+              {doc.currentVersion.pageCount !== null ? (
+                <span>{doc.currentVersion.pageCount} pages</span>
+              ) : null}
+              <a
+                href={`/api/documents/${doc.id}/versions/${doc.currentVersion.id}/file`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[--color-brand-text] hover:underline"
+              >
+                Open file ↗
+              </a>
+            </div>
+          ) : null}
+
+          {doc.processingVersion && doc.currentVersion ? (
+            <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+              v{doc.currentVersion.versionNo} remains active until v
+              {doc.processingVersion.versionNo} finishes.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {active?.status === 'failed' ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={busyRetry}
+              onClick={() => onRetry(doc.id, active.id)}
+            >
+              Retry
+            </Button>
+          ) : null}
+          {!editing ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setDraftTitle(doc.title);
+                setEditing(true);
+              }}
+            >
+              Rename
+            </Button>
+          ) : null}
+          <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)}>
+            Delete
+          </Button>
+        </div>
+      </div>
+
+      {failedErrorText ? (
+        <div
+          role="alert"
+          className="rounded-[--radius-md] bg-[--color-danger-soft] px-3 py-2 text-[length:var(--text-small)] text-[--color-danger]"
+        >
+          {failedErrorText}
+        </div>
+      ) : null}
+
+      {warnings.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {warnings.map((warn, idx) => (
+            <Badge key={`${warn.code}-${idx}`} variant="warning">
+              {warn.code === 'NO_TEXT_LAYER' && warn.pages?.length
+                ? `Pages ${warn.pages.join(', ')} appear scanned (no text layer)`
+                : (warn.message ?? warn.code)}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+
+      <Dialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title="Delete document permanently?"
+      >
+        <div className="space-y-4">
+          <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+            Deleting <span className="font-medium text-[--color-text]">{doc.title}</span> removes
+            the file, all versions, embeddings, and redacts any chat answers that cited it.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={busyDelete}
+              onClick={() => {
+                onDelete(doc.id);
+                setConfirmDelete(false);
+              }}
+            >
+              Delete document
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </Card>
+  );
+}
