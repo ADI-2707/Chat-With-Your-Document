@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { createAccountRouter } from './account/routes.js';
 import { createAuthRouter } from './auth/routes.js';
 import { getAppPool } from './db/client.js';
+import { createDocumentsRouter } from './documents/routes.js';
 import { errorHandler } from './http/errors.js';
 import { originCheck } from './http/originCheck.js';
 import { globalLimiter } from './http/rateLimits.js';
@@ -48,6 +49,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   });
 
   app.use('/auth', createAuthRouter());
+  app.use('/documents', createDocumentsRouter());
   app.use('/account', createAccountRouter());
 
   app.use(errorHandler);
