@@ -250,6 +250,42 @@ async function buildScannedPdf(): Promise<Uint8Array> {
   return doc.save();
 }
 
+async function buildTwoColumnTablePdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const page = doc.addPage([612, 792]);
+
+  page.drawText('Project Summary', { x: 54, y: 720, size: 18, font: bold });
+  page.drawText('Key specifications for the service implementation are summarized below.', {
+    x: 54,
+    y: 688,
+    size: 11,
+    font: regular,
+  });
+
+  const rows: Array<[string, string]> = [
+    ['Item', 'Details'],
+    ['Deadline', '48 hours from brief'],
+    ['Stack', 'TypeScript, Next.js, Express'],
+    ['Database', 'PostgreSQL 17 with pgvector'],
+  ];
+
+  let y = 640;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) {
+      continue;
+    }
+    const rowFont = i === 0 ? bold : regular;
+    page.drawText(row[0], { x: 54, y, size: 10, font: rowFont });
+    page.drawText(row[1], { x: 200, y, size: 10, font: rowFont });
+    y -= 24;
+  }
+
+  return doc.save();
+}
+
 export async function generateAllFixtures(outDir: string = FIXTURES_OUT_DIR): Promise<void> {
   await mkdir(outDir, { recursive: true });
 
@@ -258,6 +294,7 @@ export async function generateAllFixtures(outDir: string = FIXTURES_OUT_DIR): Pr
   await writeFile(resolve(outDir, 'contract.docx'), await buildContractDocx());
   await writeFile(resolve(outDir, 'injection.pdf'), await buildInjectionPdf());
   await writeFile(resolve(outDir, 'scanned.pdf'), await buildScannedPdf());
+  await writeFile(resolve(outDir, 'two_column_table.pdf'), await buildTwoColumnTablePdf());
   await writeFile(
     resolve(outDir, 'notes.md'),
     [
