@@ -1,6 +1,6 @@
 import { ERROR_MESSAGES, RATE_LIMITS } from '@lens/shared';
 import type { Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 function rateLimitHandler(_req: Request, res: Response): void {
   res.status(429).json({
@@ -13,7 +13,10 @@ function rateLimitHandler(_req: Request, res: Response): void {
 
 function getUserOrIpKey(req: Request): string {
   const userReq = req as Request & { user?: { id: string } };
-  return userReq.user?.id ?? req.ip ?? 'unknown';
+  if (userReq.user?.id) {
+    return userReq.user.id;
+  }
+  return ipKeyGenerator(req.ip ?? '127.0.0.1');
 }
 
 export const globalLimiter = rateLimit({
@@ -42,7 +45,7 @@ export const loginLimiter = rateLimit({
       req.body && typeof req.body === 'object' && 'email' in req.body
         ? String((req.body as { email?: unknown }).email ?? '').toLowerCase()
         : '';
-    return `${req.ip ?? 'unknown'}:${rawEmail}`;
+    return `${ipKeyGenerator(req.ip ?? '127.0.0.1')}:${rawEmail}`;
   },
   handler: rateLimitHandler,
 });

@@ -30,11 +30,16 @@ function hashEmailForLog(email: string): string {
 }
 
 function isPgUniqueViolation(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const directCode = (err as { code?: unknown }).code;
+  if (directCode === '23505') {
+    return true;
+  }
+  const cause = (err as { cause?: unknown }).cause;
   return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    (err as { code?: unknown }).code === '23505'
+    typeof cause === 'object' && cause !== null && (cause as { code?: unknown }).code === '23505'
   );
 }
 
