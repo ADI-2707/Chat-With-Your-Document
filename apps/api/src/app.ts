@@ -1,6 +1,8 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import { createAccountRouter } from './account/routes.js';
+import { createAuthRouter } from './auth/routes.js';
 import { getAppPool } from './db/client.js';
 import { errorHandler } from './http/errors.js';
 import { originCheck } from './http/originCheck.js';
@@ -44,6 +46,9 @@ export function createApp(deps: AppDependencies = {}): Express {
       models,
     });
   });
+
+  app.use('/auth', createAuthRouter());
+  app.use('/account', createAccountRouter());
 
   app.use(errorHandler);
 
