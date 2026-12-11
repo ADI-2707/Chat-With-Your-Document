@@ -168,6 +168,7 @@ export const chunks = pgTable(
     check('chunks_kind_check', sql`${table.kind} IN ('text', 'table')`),
     index('chunks_user_version').on(table.userId, table.versionId),
     index('chunks_tsv').using('gin', table.tsv),
+    index('chunks_embedding_hnsw').using('hnsw', table.embedding.op('vector_cosine_ops')),
     foreignKey({
       columns: [table.versionId, table.userId],
       foreignColumns: [documentVersions.id, documentVersions.userId],
