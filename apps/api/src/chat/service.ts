@@ -17,6 +17,14 @@ import { verifyGeneratedAnswer } from '../rag/citations.js';
 import { evaluateEvidenceGate } from '../rag/gate.js';
 import { streamLlmAnswer } from '../rag/generate.js';
 import { buildRagPrompt, type PromptHistoryTurn } from '../rag/prompt.js';
+import {
+  buildSummaryPrompt,
+  detectSummaryIntent,
+  getCachedVersionSummary,
+  listReadyDocumentsForSummary,
+  saveCachedVersionSummary,
+  selectSummarySourcesForDocument,
+} from '../rag/summarize.js';
 import { rerankCandidates } from '../rag/rerank.js';
 import { buildRetrievalQuery, retrieveCandidates } from '../rag/retrieve.js';
 
@@ -171,6 +179,270 @@ export async function assertConversationExists(
   }
 }
 
+export async function persistAssistantAnswer(params: {
+  userId: string;
+  conversationId: string;
+  kind: 'answer' | 'not_found' | 'fallback_passages';
+  content: string;
+  scopeDocumentIds?: string[];
+  citations: Array<{
+    marker: number;
+    documentId: string | null;
+    versionId: string | null;
+    chunkId: string | null;
+    documentTitle: string | null;
+    versionNo: number | null;
+    pageFrom: number | null;
+    pageTo: number | null;
+    snippet: string | null;
+  }>;
+}): Promise<{ messageId: string; citations: CitationDto[] }> {
+  return withUser(params.userId, async (tx) => {
+    const [msg] = await tx
+      .insert(messages)
+      .values({
+        userId: params.userId,
+        conversationId: params.conversationId,
+        role: 'assistant',
+        kind: params.kind,
+        content: params.content,
+        scopeDocumentIds: params.scopeDocumentIds ?? null,
+      })
+      .returning({ id: messages.id });
+
+    if (!msg) {
+      throw new AppError(500, 'INTERNAL', ERROR_MESSAGES.INTERNAL);
+    }
+
+    const insertedCitations: CitationDto[] = [];
+    if (params.citations.length > 0) {
+      const rows = await tx
+        .insert(citations)
+        .values(
+          params.citations.map((c) => ({
+            userId: params.userId,
+            messageId: msg.id,
+            marker: c.marker,
+            documentId: c.documentId,
+            versionId: c.versionId,
+            chunkId: c.chunkId,
+            documentTitle: c.documentTitle,
+            versionNo: c.versionNo,
+            pageFrom: c.pageFrom,
+            pageTo: c.pageTo,
+            snippet: c.snippet,
+          })),
+        )
+        .returning();
+
+      for (const row of rows) {
+        insertedCitations.push({
+          id: row.id,
+          marker: row.marker,
+          documentId: row.documentId,
+          versionId: row.versionId,
+          chunkId: row.chunkId,
+          documentTitle: row.documentTitle,
+          versionNo: row.versionNo,
+          pageFrom: row.pageFrom,
+          pageTo: row.pageTo,
+          snippet: row.snippet,
+          superseded: false,
+        });
+      }
+    }
+
+    return { messageId: msg.id, citations: insertedCitations };
+  });
+}
+
+async function runSingleDocumentSummaryTurn(params: {
+  userId: string;
+  conversationId: string;
+  question: string;
+  documentIds?: string[];
+  targetDoc: Awaited<ReturnType<typeof listReadyDocumentsForSummary>>[number];
+  startMs: number;
+  signal?: AbortSignal;
+  sendEvent: (event: string, data: unknown) => void;
+  llmBaseUrlOverride?: string;
+  llmApiKeyOverride?: string;
+}): Promise<SseFinalEvent | null> {
+  const cached = await getCachedVersionSummary(params.userId, params.targetDoc.versionId);
+  if (cached) {
+    const sourceItems: SseSourceItem[] = cached.citations.map((c) => ({
+      marker: c.marker,
+      documentId: c.documentId,
+      title: c.documentTitle,
+      versionNo: c.versionNo,
+      pageFrom: c.pageFrom,
+      pageTo: c.pageTo,
+      snippet: c.snippet.slice(0, 400),
+    }));
+    params.sendEvent('sources', sourceItems);
+    params.sendEvent('status', { stage: 'writing' });
+    params.sendEvent('token', { t: cached.content });
+
+    const saved = await persistAssistantAnswer({
+      userId: params.userId,
+      conversationId: params.conversationId,
+      kind: 'answer',
+      content: cached.content,
+      scopeDocumentIds: params.documentIds,
+      citations: cached.citations,
+    });
+
+    logger.info(
+      {
+        userId: params.userId,
+        conversationId: params.conversationId,
+        documentId: params.targetDoc.documentId,
+        versionId: params.targetDoc.versionId,
+        cacheHit: true,
+        totalMs: Math.round(performance.now() - params.startMs),
+      },
+      'Document summary cache hit',
+    );
+
+    const finalPayload: SseFinalEvent = {
+      messageId: saved.messageId,
+      kind: 'answer',
+      content: cached.content,
+      citations: saved.citations,
+      unverifiedSentences: [],
+    };
+    params.sendEvent('final', finalPayload);
+    return finalPayload;
+  }
+
+  params.sendEvent('status', { stage: 'reading' });
+  const selected = await selectSummarySourcesForDocument(params.userId, params.targetDoc);
+  if (selected.candidates.length === 0) {
+    const content = "I couldn't find this in your documents.";
+    const saved = await persistAssistantAnswer({
+      userId: params.userId,
+      conversationId: params.conversationId,
+      kind: 'not_found',
+      content,
+      scopeDocumentIds: params.documentIds,
+      citations: [],
+    });
+    const finalPayload: SseFinalEvent = {
+      messageId: saved.messageId,
+      kind: 'not_found',
+      content,
+      citations: [],
+      unverifiedSentences: [],
+      closestPassages: [],
+      reason: 'no_match',
+    };
+    params.sendEvent('final', finalPayload);
+    return finalPayload;
+  }
+
+  const prompt = await buildSummaryPrompt({
+    docs: [params.targetDoc],
+    candidates: selected.candidates,
+    coverageMode: selected.coverageMode,
+    question: params.question,
+  });
+
+  const sourceItems: SseSourceItem[] = prompt.includedSources.map((s) => ({
+    marker: s.marker,
+    documentId: s.candidate.documentId,
+    title: s.candidate.documentTitle,
+    versionNo: s.candidate.versionNo,
+    pageFrom: s.candidate.pageFrom,
+    pageTo: s.candidate.pageTo,
+    snippet: s.candidate.content.slice(0, 400),
+  }));
+  params.sendEvent('sources', sourceItems);
+  params.sendEvent('status', { stage: 'writing' });
+
+  const llmStart = performance.now();
+  const generated = await streamLlmAnswer({
+    messages: prompt.messages,
+    sources: prompt.includedSources,
+    signal: params.signal,
+    onToken: (t) => params.sendEvent('token', { t }),
+    llmBaseUrlOverride: params.llmBaseUrlOverride,
+    llmApiKeyOverride: params.llmApiKeyOverride,
+  });
+
+  if (generated.aborted) {
+    return null;
+  }
+
+  const verified = verifyGeneratedAnswer({
+    rawText: generated.text,
+    sources: prompt.includedSources,
+    initialMode: generated.mode,
+  });
+
+  const saved = await persistAssistantAnswer({
+    userId: params.userId,
+    conversationId: params.conversationId,
+    kind: verified.kind,
+    content: verified.content,
+    scopeDocumentIds: params.documentIds,
+    citations: verified.citations,
+  });
+
+  if (verified.kind === 'answer' && verified.citations.length > 0) {
+    await saveCachedVersionSummary({
+      userId: params.userId,
+      documentId: params.targetDoc.documentId,
+      versionId: params.targetDoc.versionId,
+      coverageMode: selected.coverageMode,
+      chunkCount: selected.totalChunkCount,
+      content: verified.content,
+      citations: verified.citations.map((c) => ({
+        marker: c.marker,
+        documentId: c.documentId ?? params.targetDoc.documentId,
+        versionId: c.versionId ?? params.targetDoc.versionId,
+        chunkId: c.chunkId,
+        documentTitle: c.documentTitle ?? params.targetDoc.documentTitle,
+        versionNo: c.versionNo ?? params.targetDoc.versionNo,
+        pageFrom: c.pageFrom,
+        pageTo: c.pageTo,
+        snippet: c.snippet ?? '',
+      })),
+    });
+  }
+
+  logger.info(
+    {
+      userId: params.userId,
+      conversationId: params.conversationId,
+      documentId: params.targetDoc.documentId,
+      versionId: params.targetDoc.versionId,
+      coverageMode: selected.coverageMode,
+      cacheHit: false,
+      kind: verified.kind,
+      llmMs: Math.round(performance.now() - llmStart),
+      totalMs: Math.round(performance.now() - params.startMs),
+    },
+    'Document summary completed',
+  );
+
+  const finalPayload: SseFinalEvent = {
+    messageId: saved.messageId,
+    kind: verified.kind,
+    content: verified.content,
+    citations: saved.citations,
+    unverifiedSentences: verified.unverifiedSentences,
+    ...(verified.kind === 'not_found'
+      ? {
+          closestPassages: [],
+          reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
+        }
+      : {}),
+  };
+
+  params.sendEvent('final', finalPayload);
+  return finalPayload;
+}
+
 export async function runChatTurn(params: {
   userId: string;
   conversationId: string;
@@ -239,6 +511,47 @@ export async function runChatTurn(params: {
   });
 
   params.sendEvent('status', { stage: 'searching' });
+
+  if (detectSummaryIntent(params.content)) {
+    const readyDocs = await listReadyDocumentsForSummary(params.userId, params.documentIds);
+    if (readyDocs.length === 0) {
+      const refusalContent = 'Upload a document to start asking questions.';
+      const saved = await persistAssistantAnswer({
+        userId: params.userId,
+        conversationId: params.conversationId,
+        kind: 'not_found',
+        content: refusalContent,
+        scopeDocumentIds: params.documentIds,
+        citations: [],
+      });
+      const finalPayload: SseFinalEvent = {
+        messageId: saved.messageId,
+        kind: 'not_found',
+        content: refusalContent,
+        citations: [],
+        unverifiedSentences: [],
+        closestPassages: [],
+        reason: 'no_documents',
+      };
+      params.sendEvent('final', finalPayload);
+      return finalPayload;
+    }
+
+    if (readyDocs.length === 1 && readyDocs[0]) {
+      return runSingleDocumentSummaryTurn({
+        userId: params.userId,
+        conversationId: params.conversationId,
+        question: params.content,
+        documentIds: params.documentIds,
+        targetDoc: readyDocs[0],
+        startMs,
+        signal: params.signal,
+        sendEvent: params.sendEvent,
+        llmBaseUrlOverride: params.llmBaseUrlOverride,
+        llmApiKeyOverride: params.llmApiKeyOverride,
+      });
+    }
+  }
 
   const retrievalQuery = buildRetrievalQuery(params.content, context.previousUser);
   const retrieved = await retrieveCandidates({
@@ -345,62 +658,13 @@ export async function runChatTurn(params: {
     );
   }
 
-  const savedResult = await withUser(params.userId, async (tx) => {
-    const [msg] = await tx
-      .insert(messages)
-      .values({
-        userId: params.userId,
-        conversationId: params.conversationId,
-        role: 'assistant',
-        kind: verified.kind,
-        content: verified.content,
-        scopeDocumentIds: params.documentIds ?? null,
-      })
-      .returning({ id: messages.id });
-
-    if (!msg) {
-      throw new AppError(500, 'INTERNAL', ERROR_MESSAGES.INTERNAL);
-    }
-
-    const insertedCitations: CitationDto[] = [];
-    if (verified.citations.length > 0) {
-      const rows = await tx
-        .insert(citations)
-        .values(
-          verified.citations.map((c) => ({
-            userId: params.userId,
-            messageId: msg.id,
-            marker: c.marker,
-            documentId: c.documentId,
-            versionId: c.versionId,
-            chunkId: c.chunkId,
-            documentTitle: c.documentTitle,
-            versionNo: c.versionNo,
-            pageFrom: c.pageFrom,
-            pageTo: c.pageTo,
-            snippet: c.snippet,
-          })),
-        )
-        .returning();
-
-      for (const row of rows) {
-        insertedCitations.push({
-          id: row.id,
-          marker: row.marker,
-          documentId: row.documentId,
-          versionId: row.versionId,
-          chunkId: row.chunkId,
-          documentTitle: row.documentTitle,
-          versionNo: row.versionNo,
-          pageFrom: row.pageFrom,
-          pageTo: row.pageTo,
-          snippet: row.snippet,
-          superseded: false,
-        });
-      }
-    }
-
-    return { messageId: msg.id, citations: insertedCitations };
+  const savedResult = await persistAssistantAnswer({
+    userId: params.userId,
+    conversationId: params.conversationId,
+    kind: verified.kind,
+    content: verified.content,
+    scopeDocumentIds: params.documentIds,
+    citations: verified.citations,
   });
 
   logger.info(
