@@ -1,6 +1,6 @@
 # CLAUDE.md: Lens Docs
 
-You are building Lens Docs per `IMPLEMENTATION_PLAN.md`.
+You are building Lens Docs across `packages/shared`, `apps/api`, and `apps/web` per the architecture and ADRs in `README.md`.
 
 ## Non-negotiables
 
