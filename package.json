@@ -1,0 +1,39 @@
+{
+  "name": "lens-docs",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "concurrently -n web,api,worker -c blue,green,yellow \"pnpm --filter web dev\" \"pnpm --filter api dev\" \"pnpm --filter api worker\"",
+    "build": "pnpm --filter @lens/shared build && pnpm --filter api build && pnpm --filter web build",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter api test",
+    "fixtures": "pnpm --filter api fixtures",
+    "eval": "tsx eval/run.ts",
+    "prefetch:models": "node scripts/prefetch-models.mjs",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "concurrently": "10.1.0",
+    "eslint": "10.16.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "prettier": "3.10.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "onnxruntime-node",
+      "protobufjs",
+      "sharp"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "eval",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@lens/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}
