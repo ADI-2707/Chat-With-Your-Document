@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionLabel } from '@/components/ui/SectionLabel';
 import { Skeleton } from '@/components/ui/Spinner';
@@ -38,6 +39,8 @@ export function ChatWorkspace({
   const [panelOpen, setPanelOpen] = useState(true);
   const [activeCitations, setActiveCitations] = useState<CitationDto[]>([]);
   const [selectedMarker, setSelectedMarker] = useState<number | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletingConversation, setDeletingConversation] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const autoSubmittedRef = useRef(false);
@@ -229,6 +232,25 @@ export function ChatWorkspace({
     }
   }
 
+  async function handleDeleteConversation() {
+    if (!conversationId || deletingConversation) {
+      return;
+    }
+    setDeletingConversation(true);
+    try {
+      await conversationsApi.remove(conversationId);
+      setDeleteOpen(false);
+      queryClient.removeQueries({ queryKey: ['conversation', conversationId] });
+      await queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      toast.success('Conversation deleted.');
+      router.push('/chat');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to delete conversation.');
+    } finally {
+      setDeletingConversation(false);
+    }
+  }
+
   return (
     <div className="flex h-screen">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -239,9 +261,21 @@ export function ChatWorkspace({
               {convQuery.data?.conversation.title ?? 'New conversation'}
             </h1>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
-            {panelOpen ? 'Hide sources' : 'Show sources'}
-          </Button>
+          <div className="flex items-center gap-2">
+            {conversationId ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isStreaming}
+                onClick={() => setDeleteOpen(true)}
+              >
+                Delete chat
+              </Button>
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
+              {panelOpen ? 'Hide sources' : 'Show sources'}
+            </Button>
+          </div>
         </header>
 
         <div className="flex-1 overflow-y-auto px-6 py-6">
@@ -338,6 +372,32 @@ export function ChatWorkspace({
         selectedMarker={selectedMarker}
         onClose={() => setPanelOpen(false)}
       />
+
+      <Dialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete conversation permanently?"
+      >
+        <div className="space-y-4">
+          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+            Deleting this conversation permanently removes all messages and citations in it. Your
+            uploaded documents stay in your library.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={deletingConversation}
+              onClick={() => void handleDeleteConversation()}
+            >
+              Delete conversation
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -15,6 +15,7 @@ const mockDocumentsList = vi.fn<() => Promise<DocumentListItem[]>>();
 const mockDocumentsGet = vi.fn<(id: string) => Promise<DocumentDetail>>();
 const mockConversationsCreate = vi.fn<() => Promise<{ id: string }>>();
 const mockConversationsGet = vi.fn();
+const mockConversationsRemove = vi.fn<(id: string) => Promise<void>>();
 const mockStreamChatQuestion = vi.fn();
 
 vi.mock('next/navigation', () => ({
@@ -32,6 +33,7 @@ vi.mock('@/lib/api', async () => {
     conversationsApi: {
       create: () => mockConversationsCreate(),
       get: (id: string) => mockConversationsGet(id),
+      remove: (id: string) => mockConversationsRemove(id),
     },
   };
 });
@@ -83,6 +85,7 @@ describe('ChatWorkspace', () => {
     mockDocumentsList.mockResolvedValue([sampleDoc]);
     mockDocumentsGet.mockResolvedValue(sampleDetail);
     mockConversationsCreate.mockResolvedValue({ id: CONV_ID });
+    mockConversationsRemove.mockResolvedValue(undefined);
     mockConversationsGet.mockResolvedValue({
       conversation: {
         id: CONV_ID,
@@ -333,5 +336,20 @@ describe('ChatWorkspace', () => {
     const toggle = await screen.findByRole('button', { name: 'Closest passages (1)' });
     fireEvent.click(toggle);
     expect(screen.getByText('Persisted closest passage from Postgres.')).toBeInTheDocument();
+  });
+
+  it('deletes the active conversation and navigates back to /chat', async () => {
+    renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    const deleteTrigger = await screen.findByRole('button', { name: 'Delete chat' });
+    fireEvent.click(deleteTrigger);
+
+    const confirmBtn = await screen.findByRole('button', { name: 'Delete conversation' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockConversationsRemove).toHaveBeenCalledWith(CONV_ID);
+      expect(mockPush).toHaveBeenCalledWith('/chat');
+    });
   });
 });

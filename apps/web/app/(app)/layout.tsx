@@ -112,7 +112,7 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
             </div>
           ) : (
             <ul className="space-y-0.5">
-              {(conversationsQuery.data ?? []).slice(0, 10).map((conv) => {
+              {(conversationsQuery.data ?? []).map((conv) => {
                 const active = pathname === `/chat/${conv.id}`;
                 return (
                   <li key={conv.id}>
