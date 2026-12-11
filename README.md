@@ -60,18 +60,18 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
              └─ SKIP LOCKED -> parse (PDF/DOCX/MD/TXT) -> BGE chunk -> local embed -> atomic switch
 ```
 
-**RAG Pipeline:** Zero-token summary intent check (lazy Outline + Centroid/MMR selection cached in `document_summaries` at `<= 1` LLM call per version) → Follow-up heuristic expansion → Hybrid exact `pgvector` cosine top-30 + `tsvector` FTS top-30 fused via Reciprocal Rank Fusion (`k=60`) → Local `ms-marco-MiniLM-L-6-v2` cross-encoder rerank → Pre-LLM evidence gate (`RAG_MIN_RERANK_SCORE=0.15`) → Escaped `<source>` prompt (`<= 4K` tokens) → Groq/Ollama streaming with `fallback_passages` on 429/5xx → Server-side citation & numeric cross-check.
+**RAG Pipeline:** Zero-token summary intent check (lazy Outline + Centroid/MMR selection cached in `document_summaries` at `<= 1` LLM call per version) → Follow-up heuristic expansion → Hybrid `pgvector` HNSW cosine (`vector_cosine_ops`) top-30 + `tsvector` FTS top-30 fused via Reciprocal Rank Fusion (`k=60`) → Local `ms-marco-MiniLM-L-6-v2` cross-encoder rerank → Pre-LLM evidence gate (`RAG_MIN_RERANK_SCORE=0.15`) → Escaped `<source>` prompt (`<= 4K` tokens) → Groq/Ollama streaming (`NOT_FOUND` prefix buffered) with `fallback_passages` on 429/5xx → Server-side citation & numeric cross-check persisted on `messages`.
 
 ## 4. Requirements → Implementation Map
 
-| #   | User Need                                    | Implementation                                                                                                                                        | Proof                                                                                |
-| --- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| U1  | Refusal beats wrong answers; show sources    | Pre-LLM evidence gate, server-side `[S#]` verification, sentence number cross-check, citation chips + `#page=N` PDF links                             | `citations.test.ts`, `chat.test.ts`, `eval/RESULTS.md` (`0` uncited factual answers) |
-| U2  | Private by design; no cross-tenant leaks     | `withUser()` transaction-local `app.user_id`, `FORCE ROW LEVEL SECURITY`, non-owner `lens_app`, composite FKs, `404` on foreign IDs                   | `rls-raw.test.ts`, `isolation.test.ts`                                               |
-| U3  | New versions immediately replace old answers | Interactive `needsDecision` prompt; v1 remains active until v2 is ready; single-TX atomic pointer switch + v1 chunk/`file_bytes` purge                | `versioning.test.ts`                                                                 |
-| U4  | Table-heavy long PDFs                        | `unpdf` layout extraction, header/footer removal, 6pt column anchor clustering, cross-page table merging, row-wise splitting with repeated headers    | `tables.test.ts`, `parsers.test.ts`, `chunk.test.ts`                                 |
-| U5  | Untrusted third-party documents              | Escaped `<source>` tags, no LLM tools, `rehype-sanitize` + `disallowedElements` (no `<img>`/`<a>`/`<script>`), CSP `img-src 'self' data:`             | `prompt.test.ts`, `injection.test.ts`                                                |
-| U6  | Delete means gone                            | Single-TX hard delete of document, versions, `file_bytes`, chunks, jobs + redaction of derived messages & citation snippets; cascading account delete | `deletion.test.ts`                                                                   |
+| #   | User Need                                    | Implementation                                                                                                                                                          | Proof                                                                                |
+| --- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| U1  | Refusal beats wrong answers; show sources    | Pre-LLM evidence gate, server-side `[S#]` verification, persisted numeric cross-checks & closest passages, citation chips + `#page=N` PDF links                         | `citations.test.ts`, `chat.test.ts`, `eval/RESULTS.md` (`0` uncited factual answers) |
+| U2  | Private by design; no cross-tenant leaks     | `withUser()` transaction-local `app.user_id`, `FORCE ROW LEVEL SECURITY`, non-owner `lens_app`, composite FKs, `404` on foreign IDs                                     | `rls-raw.test.ts`, `isolation.test.ts`                                               |
+| U3  | New versions immediately replace old answers | Interactive `needsDecision` prompt; v1 remains active until v2 is ready; single-TX atomic pointer switch + v1 chunk/`file_bytes` purge                                  | `versioning.test.ts`                                                                 |
+| U4  | Table-heavy long PDFs                        | `unpdf` layout extraction, header/footer removal, 6pt column anchor clustering (2+ columns), cross-page table merging, row-wise splitting with repeated headers         | `tables.test.ts`, `parsers.test.ts`, `chunk.test.ts`                                 |
+| U5  | Untrusted third-party documents              | Escaped `<source>` tags, no LLM tools, `rehype-sanitize` + `disallowedElements` (no `<img>`/`<a>`/`<script>`), CSP `img-src 'self' data:`                               | `prompt.test.ts`, `injection.test.ts`                                                |
+| U6  | Delete means gone                            | Single-TX hard delete of document, versions, `file_bytes`, chunks, jobs + redaction of derived messages, diagnostics & citation snippets; conversation & account delete | `deletion.test.ts`, `ChatWorkspace.test.tsx`                                         |
 
 ## 5. Key Decisions & Trade-Offs (ADRs)
 
@@ -81,7 +81,7 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
 | 02  | **Forced RLS + `lens_app` (`NOBYPASSRLS`) + `withUser()` + composite FKs**                             | Every tenant query requires transaction wrapper overhead; fails closed on bugs                            |
 | 03  | **Pre-LLM evidence gate + server-side citation & number checks**                                       | Tunable false-refusal rate in exchange for zero uncited answers                                           |
 | 04  | **Postgres `SKIP LOCKED` job queue** instead of Redis/BullMQ                                           | Lower peak throughput; zero extra infrastructure                                                          |
-| 05  | **Exact per-user vector search (no HNSW)**                                                             | Correct under tenant filtering; revisit past ~100K chunks per user                                        |
+| 05  | **PostgreSQL `pgvector` HNSW cosine index (`vector_cosine_ops`) with `strict_order` iterative scan**   | Fast ANN retrieval under tenant RLS filters; small memory footprint for HNSW graph                        |
 | 06  | **Local quantized ONNX embeddings & reranker (`@huggingface/transformers`)**                           | CPU cost during ingest; document text never leaves the server for embedding                               |
 | 07  | **Explicit version prompt + purge old chunks/bytes on switch**                                         | Strongest stale-answer prevention; no rollback without re-upload                                          |
 | 08  | **Document deletion also redacts derived chat answers**                                                | Chat history loses answers sourced from deleted documents                                                 |
@@ -95,14 +95,14 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
 
 Evaluated across 20 fixture questions (12 answerable including multi-page table cells, DOCX clauses, and follow-ups; 8 plausible unanswerable questions):
 
-| Metric                      | Result              | Target   |
-| --------------------------- | ------------------- | -------- |
-| Retrieval recall@6          | **100%**            | >= 90%   |
-| Answer correctness          | **92%**             | >= 80%   |
-| Refusal rate (unanswerable) | **100%**            | >= 90%   |
-| False refusals (answerable) | **8%**              | <= 15%   |
-| Uncited factual answers     | **0**               | 0        |
-| Latency p50 / p95           | **632 ms / 937 ms** | Reported |
+| Metric                      | Result               | Target   |
+| --------------------------- | -------------------- | -------- |
+| Retrieval recall@6          | **100%**             | >= 90%   |
+| Answer correctness          | **92%**              | >= 80%   |
+| Refusal rate (unanswerable) | **100%**             | >= 90%   |
+| False refusals (answerable) | **8%**               | <= 15%   |
+| Uncited factual answers     | **0**                | 0        |
+| Latency p50 / p95           | **701 ms / 1274 ms** | Reported |
 
 ### Threshold Sweep (`RAG_MIN_RERANK_SCORE`)
 
@@ -143,5 +143,5 @@ Configured default: **0.15** (`100%` unanswerable refusal / `0%` gate false-refu
 ## 11. What We Would Do Next
 
 1. Add optional ONNX-based OCR for scanned PDFs.
-2. Partition chunks or enable `pgvector` iterative HNSW scans beyond ~100K chunks per user.
+2. Partition `chunks` by tenant hash or tune HNSW `ef_search` per tenant beyond ~100K chunks per user.
 3. Add transactional email verification, password reset, and object storage (S3/R2) for multi-GB document libraries.

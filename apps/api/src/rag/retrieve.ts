@@ -26,7 +26,11 @@ export interface RetrievalResult {
   candidates: RetrievedCandidate[];
 }
 
-const FOLLOW_UP_PREFIX = /^(and|what about|how about|it|they|that|this|those)\b/i;
+const FOLLOW_UP_PREFIX = /^(and|also|or|what about|how about|what of|how of)\b/i;
+const ANAPHORIC_REFERENCE =
+  /\b(it|its|they|them|their|theirs|that|this|these|those|he|she|his|her|such|same|above|former|latter)\b/i;
+const DOC_DEICTIC_PHRASE =
+  /\bthis\s+(?:doc|document|file|pdf|report|contract|policy|manual|notice)\b/gi;
 
 export function buildRetrievalQuery(
   currentQuestion: string,
@@ -36,8 +40,8 @@ export function buildRetrievalQuery(
   if (!previousUserQuestion || !previousUserQuestion.trim()) {
     return trimmed;
   }
-  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
-  if (wordCount < 8 || FOLLOW_UP_PREFIX.test(trimmed)) {
+  const withoutDocDeictic = trimmed.replace(DOC_DEICTIC_PHRASE, ' ');
+  if (FOLLOW_UP_PREFIX.test(trimmed) || ANAPHORIC_REFERENCE.test(withoutDocDeictic)) {
     return `${previousUserQuestion.trim()} ${trimmed}`;
   }
   return trimmed;

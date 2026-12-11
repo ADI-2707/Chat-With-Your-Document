@@ -2,11 +2,13 @@ import { performance } from 'node:perf_hooks';
 import {
   ERROR_MESSAGES,
   type CitationDto,
+  type ClosestPassageDto,
   type ConversationDetail,
   type ConversationSummary,
   type MessageDto,
   type SseFinalEvent,
   type SseSourceItem,
+  type UnverifiedSentence,
 } from '@lens/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { withUser } from '../db/client.js';
@@ -138,6 +140,8 @@ export async function getConversationDetail(
       content: m.content,
       scopeDocumentIds: m.scopeDocumentIds,
       citations: citationByMsg.get(m.id) ?? [],
+      unverifiedSentences: m.unverifiedSentences,
+      closestPassages: m.closestPassages,
       createdAt: m.createdAt.toISOString(),
     }));
 
@@ -188,6 +192,8 @@ export async function persistAssistantAnswer(params: {
   kind: 'answer' | 'not_found' | 'fallback_passages';
   content: string;
   scopeDocumentIds?: string[];
+  unverifiedSentences?: UnverifiedSentence[];
+  closestPassages?: ClosestPassageDto[];
   citations: Array<{
     marker: number;
     documentId: string | null;
@@ -210,6 +216,8 @@ export async function persistAssistantAnswer(params: {
         kind: params.kind,
         content: params.content,
         scopeDocumentIds: params.scopeDocumentIds ?? null,
+        unverifiedSentences: params.unverifiedSentences ?? [],
+        closestPassages: params.closestPassages ?? [],
       })
       .returning({ id: messages.id });
 
@@ -336,12 +344,17 @@ async function executeSummaryStream(params: {
     initialMode: generated.mode,
   });
 
+  const closestPassages =
+    verified.kind === 'not_found' ? toClosestPassages(params.selected.candidates, 3) : [];
+
   const saved = await persistAssistantAnswer({
     userId: params.userId,
     conversationId: params.conversationId,
     kind: verified.kind,
     content: verified.content,
     scopeDocumentIds: params.documentIds,
+    unverifiedSentences: verified.unverifiedSentences,
+    closestPassages,
     citations: verified.citations,
   });
 
@@ -371,7 +384,7 @@ async function executeSummaryStream(params: {
     unverifiedSentences: verified.unverifiedSentences,
     ...(verified.kind === 'not_found'
       ? {
-          closestPassages: toClosestPassages(params.selected.candidates, 3),
+          closestPassages,
           reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
         }
       : {}),
@@ -646,6 +659,7 @@ export async function runChatTurn(params: {
           kind: 'not_found',
           content: refusalContent,
           scopeDocumentIds: params.documentIds ?? null,
+          closestPassages: gate.closestPassages,
         })
         .returning({ id: messages.id });
       return msg;
@@ -709,12 +723,16 @@ export async function runChatTurn(params: {
     );
   }
 
+  const closestPassages = verified.kind === 'not_found' ? gate.closestPassages : [];
+
   const savedResult = await persistAssistantAnswer({
     userId: params.userId,
     conversationId: params.conversationId,
     kind: verified.kind,
     content: verified.content,
     scopeDocumentIds: params.documentIds,
+    unverifiedSentences: verified.unverifiedSentences,
+    closestPassages,
     citations: verified.citations,
   });
 
@@ -738,7 +756,7 @@ export async function runChatTurn(params: {
     unverifiedSentences: verified.unverifiedSentences,
     ...(verified.kind === 'not_found'
       ? {
-          closestPassages: gate.closestPassages,
+          closestPassages,
           reason: verified.downgradedUncited ? 'uncited' : 'weak_evidence',
         }
       : {}),

@@ -1,4 +1,4 @@
-import type { CachedSummaryCitation } from '@lens/shared';
+import type { CachedSummaryCitation, ClosestPassageDto, UnverifiedSentence } from '@lens/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -168,6 +168,7 @@ export const chunks = pgTable(
     check('chunks_kind_check', sql`${table.kind} IN ('text', 'table')`),
     index('chunks_user_version').on(table.userId, table.versionId),
     index('chunks_tsv').using('gin', table.tsv),
+    index('chunks_embedding_hnsw').using('hnsw', table.embedding.op('vector_cosine_ops')),
     foreignKey({
       columns: [table.versionId, table.userId],
       foreignColumns: [documentVersions.id, documentVersions.userId],
@@ -208,6 +209,11 @@ export const messages = pgTable(
     kind: answerKindEnum('kind'),
     content: text('content').notNull(),
     scopeDocumentIds: uuid('scope_document_ids').array(),
+    unverifiedSentences: jsonb('unverified_sentences')
+      .$type<UnverifiedSentence[]>()
+      .notNull()
+      .default([]),
+    closestPassages: jsonb('closest_passages').$type<ClosestPassageDto[]>().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

@@ -159,6 +159,17 @@ export const UnverifiedSentenceSchema = z.object({
   unverifiedNumbers: z.array(z.string()),
 });
 
+export const ClosestPassageSchema = z.object({
+  documentId: z.string().uuid(),
+  documentTitle: z.string(),
+  versionId: z.string().uuid(),
+  versionNo: z.number().int().positive(),
+  pageFrom: z.number().int().positive().nullable(),
+  pageTo: z.number().int().positive().nullable(),
+  snippet: z.string(),
+  score: z.number(),
+});
+
 export const MessageSchema = z.object({
   id: z.string().uuid(),
   role: MessageRoleSchema,
@@ -166,6 +177,8 @@ export const MessageSchema = z.object({
   content: z.string(),
   scopeDocumentIds: z.array(z.string().uuid()).nullable(),
   citations: z.array(CitationSchema),
+  unverifiedSentences: z.array(UnverifiedSentenceSchema).optional(),
+  closestPassages: z.array(ClosestPassageSchema).optional(),
   createdAt: z.string(),
 });
 
@@ -209,6 +222,7 @@ export type DocumentDetail = z.infer<typeof DocumentDetailSchema>;
 export type UploadResponse = z.infer<typeof UploadResponseSchema>;
 export type CitationDto = z.infer<typeof CitationSchema>;
 export type UnverifiedSentence = z.infer<typeof UnverifiedSentenceSchema>;
+export type ClosestPassageDto = z.infer<typeof ClosestPassageSchema>;
 export type MessageDto = z.infer<typeof MessageSchema>;
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;

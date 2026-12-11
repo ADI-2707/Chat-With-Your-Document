@@ -41,6 +41,23 @@ describe('Document parsers against generated fixtures', () => {
     await expect(parsePdf(bytes)).rejects.toThrow('INGEST_CODE:SCANNED_PDF');
   });
 
+  it('extracts two-column tables end-to-end via parsePdf', async () => {
+    const bytes = await readFile(resolve(FIXTURES_OUT_DIR, 'two_column_table.pdf'));
+    const parsed = await parsePdf(bytes);
+
+    expect(parsed.pageCount).toBe(1);
+    const tableBlock = parsed.blocks.find((b) => b.type === 'table');
+    expect(tableBlock).toBeDefined();
+    if (tableBlock?.type === 'table') {
+      expect(tableBlock.rows).toEqual([
+        ['Item', 'Details'],
+        ['Deadline', '48 hours from brief'],
+        ['Stack', 'TypeScript, Next.js, Express'],
+        ['Database', 'PostgreSQL 17 with pgvector'],
+      ]);
+    }
+  });
+
   it('parses contract.docx preserving headings, clause 7.3(b), and table', async () => {
     const bytes = await readFile(resolve(FIXTURES_OUT_DIR, 'contract.docx'));
     const parsed = await parseDocx(bytes);

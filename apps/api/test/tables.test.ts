@@ -89,4 +89,46 @@ describe('Table reconstruction', () => {
       expect(formatTableMarkdown(table.rows)).toContain('| Contract | 0 | 0 |');
     }
   });
+
+  it('detects aligned two-column tables while ignoring misaligned or prose lines', () => {
+    const twoColLines: PdfLine[] = [
+      makeLine(680, [
+        [54, 'Item'],
+        [200, 'Details'],
+      ]),
+      makeLine(656, [
+        [54, 'Deadline'],
+        [200, '48 hours from receiving brief'],
+      ]),
+      makeLine(632, [
+        [54, 'Stack'],
+        [200, 'TypeScript, Next.js, Express'],
+      ]),
+    ];
+
+    const detected = detectTablesInLines(twoColLines, 1);
+    expect(detected).toHaveLength(1);
+    expect(detected[0]?.block.rows).toEqual([
+      ['Item', 'Details'],
+      ['Deadline', '48 hours from receiving brief'],
+      ['Stack', 'TypeScript, Next.js, Express'],
+    ]);
+
+    const misalignedLines: PdfLine[] = [
+      makeLine(680, [
+        [54, 'Left column sentence'],
+        [180, 'Right column text'],
+      ]),
+      makeLine(656, [
+        [82, 'Shifted start'],
+        [260, 'Far shifted text'],
+      ]),
+      makeLine(632, [
+        [54, 'Another line'],
+        [210, 'Different anchor'],
+      ]),
+    ];
+
+    expect(detectTablesInLines(misalignedLines, 1)).toEqual([]);
+  });
 });
