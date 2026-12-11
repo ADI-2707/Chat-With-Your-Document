@@ -1,0 +1,202 @@
+import { z } from 'zod';
+import {
+  MAX_QUESTION_LENGTH,
+  MAX_SCOPE_DOCUMENTS,
+  MAX_TITLE_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from './limits.js';
+
+export const EmailSchema = z.string().trim().toLowerCase().email().max(254);
+
+export const PasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
+
+export const SignupInputSchema = z
+  .object({
+    email: EmailSchema,
+    password: PasswordSchema,
+  })
+  .refine((val) => val.password.toLowerCase() !== val.email.toLowerCase(), {
+    message: 'Password cannot be the same as your email.',
+    path: ['password'],
+  });
+
+export const LoginInputSchema = z.object({
+  email: EmailSchema,
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+});
+
+export const DeleteAccountInputSchema = z.object({
+  confirmEmail: EmailSchema,
+});
+
+export const UserSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string(),
+});
+
+export const AuthResponseSchema = z.object({
+  user: UserSchema,
+});
+
+export const VersionStatusSchema = z.enum([
+  'queued',
+  'processing',
+  'ready',
+  'failed',
+  'superseded',
+]);
+
+export const DocumentWarningSchema = z.object({
+  code: z.string(),
+  pages: z.array(z.number().int().positive()).optional(),
+  message: z.string().optional(),
+});
+
+export const OutlineItemSchema = z.object({
+  level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  text: z.string(),
+  page: z.number().int().positive().optional(),
+});
+
+export const UploadModeSchema = z.enum(['auto', 'new_document', 'new_version']);
+
+export const VersionSummarySchema = z.object({
+  id: z.string().uuid(),
+  versionNo: z.number().int().positive(),
+  originalName: z.string(),
+  mimeType: z.string(),
+  byteSize: z.number().int().nonnegative(),
+  status: VersionStatusSchema,
+  pageCount: z.number().int().nullable(),
+  errorCode: z.string().nullable(),
+  warnings: z.array(DocumentWarningSchema),
+  createdAt: z.string(),
+  readyAt: z.string().nullable(),
+});
+
+export const DocumentListItemSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  currentVersion: VersionSummarySchema.nullable(),
+  processingVersion: VersionSummarySchema.nullable(),
+  updatedAt: z.string(),
+});
+
+export const DocumentDetailSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  currentVersionId: z.string().uuid().nullable(),
+  outline: z.array(OutlineItemSchema),
+  versions: z.array(VersionSummarySchema),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const UploadAcceptedSchema = z.object({
+  needsDecision: z.literal(false).optional(),
+  documentId: z.string().uuid(),
+  versionId: z.string().uuid(),
+  status: VersionStatusSchema,
+});
+
+export const UploadNeedsDecisionSchema = z.object({
+  needsDecision: z.literal(true),
+  candidate: z.object({
+    documentId: z.string().uuid(),
+    title: z.string(),
+    currentVersionNo: z.number().int().positive(),
+  }),
+});
+
+export const UploadResponseSchema = z.union([UploadAcceptedSchema, UploadNeedsDecisionSchema]);
+
+export const UpdateDocumentTitleSchema = z.object({
+  title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
+});
+
+export const MessageRoleSchema = z.enum(['user', 'assistant']);
+
+export const AnswerKindSchema = z.enum([
+  'answer',
+  'not_found',
+  'fallback_passages',
+  'error',
+  'redacted',
+]);
+
+export const CitationSchema = z.object({
+  id: z.string().uuid(),
+  marker: z.number().int().positive(),
+  documentId: z.string().uuid().nullable(),
+  versionId: z.string().uuid().nullable(),
+  chunkId: z.string().uuid().nullable(),
+  documentTitle: z.string().nullable(),
+  versionNo: z.number().int().positive().nullable(),
+  pageFrom: z.number().int().positive().nullable(),
+  pageTo: z.number().int().positive().nullable(),
+  snippet: z.string().nullable(),
+  superseded: z.boolean().optional(),
+});
+
+export const UnverifiedSentenceSchema = z.object({
+  sentenceIndex: z.number().int().nonnegative(),
+  text: z.string(),
+  unverifiedNumbers: z.array(z.string()),
+});
+
+export const MessageSchema = z.object({
+  id: z.string().uuid(),
+  role: MessageRoleSchema,
+  kind: AnswerKindSchema.nullable(),
+  content: z.string(),
+  scopeDocumentIds: z.array(z.string().uuid()).nullable(),
+  citations: z.array(CitationSchema),
+  createdAt: z.string(),
+});
+
+export const ConversationSummarySchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const ConversationDetailSchema = z.object({
+  conversation: ConversationSummarySchema,
+  messages: z.array(MessageSchema),
+});
+
+export const SendMessageSchema = z.object({
+  content: z.string().trim().min(1).max(MAX_QUESTION_LENGTH),
+  documentIds: z.array(z.string().uuid()).max(MAX_SCOPE_DOCUMENTS).optional(),
+});
+
+export const HealthResponseSchema = z.object({
+  ok: z.boolean(),
+  db: z.boolean(),
+  models: z.object({
+    embedderLoaded: z.boolean(),
+    rerankerLoaded: z.boolean(),
+  }),
+});
+
+export type SignupInput = z.infer<typeof SignupInputSchema>;
+export type LoginInput = z.infer<typeof LoginInputSchema>;
+export type DeleteAccountInput = z.infer<typeof DeleteAccountInputSchema>;
+export type UserDto = z.infer<typeof UserSchema>;
+export type VersionStatus = z.infer<typeof VersionStatusSchema>;
+export type DocumentWarning = z.infer<typeof DocumentWarningSchema>;
+export type OutlineItem = z.infer<typeof OutlineItemSchema>;
+export type UploadMode = z.infer<typeof UploadModeSchema>;
+export type VersionSummary = z.infer<typeof VersionSummarySchema>;
+export type DocumentListItem = z.infer<typeof DocumentListItemSchema>;
+export type DocumentDetail = z.infer<typeof DocumentDetailSchema>;
+export type UploadResponse = z.infer<typeof UploadResponseSchema>;
+export type CitationDto = z.infer<typeof CitationSchema>;
+export type UnverifiedSentence = z.infer<typeof UnverifiedSentenceSchema>;
+export type MessageDto = z.infer<typeof MessageSchema>;
+export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
+export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
+export type SendMessageInput = z.infer<typeof SendMessageSchema>;
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;
