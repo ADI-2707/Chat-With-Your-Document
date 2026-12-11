@@ -1,6 +1,13 @@
+import type { CachedSummaryCitation, SummaryCoverageMode } from '@lens/shared';
 import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { withUser } from '../db/client.js';
-import { chunks, documentVersions, documents, type OutlineRecord } from '../db/schema.js';
+import {
+  chunks,
+  documentSummaries,
+  documentVersions,
+  documents,
+  type OutlineRecord,
+} from '../db/schema.js';
 import { countEmbedTokens } from '../ingest/chunk.js';
 import {
   escapeSourceDelimiters,
@@ -504,4 +511,71 @@ export async function buildSummaryPrompt(params: {
     includedSources,
     totalTokens,
   };
+}
+
+export interface CachedVersionSummary {
+  documentId: string;
+  versionId: string;
+  coverageMode: SummaryCoverageMode;
+  chunkCount: number;
+  content: string;
+  citations: CachedSummaryCitation[];
+}
+
+export async function getCachedVersionSummary(
+  userId: string,
+  versionId: string,
+): Promise<CachedVersionSummary | null> {
+  return withUser(userId, async (tx) => {
+    const [row] = await tx
+      .select({
+        documentId: documentSummaries.documentId,
+        versionId: documentSummaries.versionId,
+        coverageMode: documentSummaries.coverageMode,
+        chunkCount: documentSummaries.chunkCount,
+        content: documentSummaries.content,
+        citationsJson: documentSummaries.citationsJson,
+      })
+      .from(documentSummaries)
+      .where(and(eq(documentSummaries.userId, userId), eq(documentSummaries.versionId, versionId)))
+      .limit(1);
+
+    if (!row) {
+      return null;
+    }
+
+    return {
+      documentId: row.documentId,
+      versionId: row.versionId,
+      coverageMode: row.coverageMode === 'sampled' ? 'sampled' : 'full',
+      chunkCount: row.chunkCount,
+      content: row.content,
+      citations: row.citationsJson,
+    };
+  });
+}
+
+export async function saveCachedVersionSummary(params: {
+  userId: string;
+  documentId: string;
+  versionId: string;
+  coverageMode: SummaryCoverageMode;
+  chunkCount: number;
+  content: string;
+  citations: CachedSummaryCitation[];
+}): Promise<void> {
+  await withUser(params.userId, async (tx) => {
+    await tx
+      .insert(documentSummaries)
+      .values({
+        userId: params.userId,
+        documentId: params.documentId,
+        versionId: params.versionId,
+        coverageMode: params.coverageMode,
+        chunkCount: params.chunkCount,
+        content: params.content,
+        citationsJson: params.citations,
+      })
+      .onConflictDoNothing({ target: documentSummaries.versionId });
+  });
 }

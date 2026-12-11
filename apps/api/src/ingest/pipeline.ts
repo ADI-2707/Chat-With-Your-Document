@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { and, eq, ne } from 'drizzle-orm';
 import { withUser } from '../db/client.js';
-import { chunks, documentVersions, documents } from '../db/schema.js';
+import { chunks, documentSummaries, documentVersions, documents } from '../db/schema.js';
 import { logger } from '../log.js';
 import { chunkBlocks } from './chunk.js';
 import { embedPassages } from './embed.js';
@@ -166,6 +166,16 @@ export async function processIngestionJob(job: ClaimedJob): Promise<void> {
           eq(chunks.documentId, loaded.documentId),
           eq(chunks.userId, job.userId),
           ne(chunks.versionId, loaded.versionId),
+        ),
+      );
+
+    await tx
+      .delete(documentSummaries)
+      .where(
+        and(
+          eq(documentSummaries.documentId, loaded.documentId),
+          eq(documentSummaries.userId, job.userId),
+          ne(documentSummaries.versionId, loaded.versionId),
         ),
       );
 
