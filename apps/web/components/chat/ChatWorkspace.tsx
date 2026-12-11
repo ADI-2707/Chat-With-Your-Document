@@ -247,49 +247,51 @@ export function ChatWorkspace({
                 <Skeleton className="h-16 w-3/4" />
                 <Skeleton className="h-28 w-full" />
               </div>
-            ) : readyDocs.length === 0 ? (
-              <EmptyState
-                icon={
-                  <svg
-                    className="h-10 w-10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  >
-                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                    <path d="M14 2v6h6" />
-                  </svg>
-                }
-                title="Upload a document to start asking questions"
-                description="Once a document finishes indexing in your library, every answer will cite its exact source."
-                ctaLabel="Open library"
-                ctaHref="/library"
-              />
             ) : localMessages.length === 0 && streamingContent === null ? (
-              <div className="space-y-4 py-8">
-                <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
-                  Ask anything in your documents
-                </h2>
-                <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-                  Every answer includes clickable source citations, or refuses if the evidence is
-                  missing.
-                </p>
-                {suggestedPrompts.length > 0 ? (
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    {suggestedPrompts.map((prompt) => (
-                      <Button
-                        key={prompt}
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => void submitQuestion(prompt)}
-                      >
-                        {prompt}
-                      </Button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              readyDocs.length === 0 ? (
+                <EmptyState
+                  icon={
+                    <svg
+                      className="h-10 w-10"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    >
+                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                      <path d="M14 2v6h6" />
+                    </svg>
+                  }
+                  title="Upload a document to start asking questions"
+                  description="Once a document finishes indexing in your library, every answer will cite its exact source."
+                  ctaLabel="Open library"
+                  ctaHref="/library"
+                />
+              ) : (
+                <div className="space-y-4 py-8">
+                  <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
+                    Ask anything in your documents
+                  </h2>
+                  <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+                    Every answer includes clickable source citations, or refuses if the evidence is
+                    missing.
+                  </p>
+                  {suggestedPrompts.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      {suggestedPrompts.map((prompt) => (
+                        <Button
+                          key={prompt}
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void submitQuestion(prompt)}
+                        >
+                          {prompt}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              )
             ) : (
               <MessageList
                 messages={localMessages}
