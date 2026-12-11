@@ -26,7 +26,7 @@ const ConfigSchema = z.object({
   LLM_BASE_URL: z.string().url().default('https://api.groq.com/openai/v1'),
   LLM_API_KEY: z.string().default(''),
   LLM_MODEL: z.string().min(1).default('openai/gpt-oss-120b'),
-  LLM_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(700),
+  LLM_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(2048),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   MODELS_CACHE_DIR: z.string().min(1).default('/models'),
   EMBED_MODEL: z.string().min(1).default('Xenova/bge-small-en-v1.5'),

@@ -11,7 +11,7 @@
     "lint": "eslint . --no-error-on-unmatched-pattern",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter api test",
+    "test": "pnpm -r --if-present test",
     "fixtures": "pnpm --filter api fixtures",
     "eval": "tsx eval/run.ts",
     "prefetch:models": "node scripts/prefetch-models.mjs",

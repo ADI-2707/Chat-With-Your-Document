@@ -5,10 +5,11 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { getConfig } from '../src/config.js';
+import { documentSummaries } from '../src/db/schema.js';
 import { processIngestionJob } from '../src/ingest/pipeline.js';
 import { runWorkerCycle } from '../src/worker.js';
 import { FIXTURES_OUT_DIR, generateAllFixtures } from './fixtures/generate.js';
-import { cleanupTestConnections, deleteTestUsers } from './helpers.js';
+import { cleanupTestConnections, deleteTestUsers, withUser } from './helpers.js';
 
 function extractCookie(headers: string[] | string | undefined): string {
   const list = Array.isArray(headers) ? headers : headers ? [headers] : [];
@@ -172,5 +173,156 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.conversation.title).toContain('How many annual leave days');
     expect(detail.body.messages).toHaveLength(6);
+
+    llmCallCount = 0;
+    stubMode = 'answer';
+    const firstSummaryRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({
+        content: 'Summarize this document',
+        documentIds: [upload.body.documentId as string],
+      });
+    expect(firstSummaryRes.status).toBe(200);
+    const firstSummaryEvents = parseSseEvents(firstSummaryRes.text);
+    const firstSummaryFinal = firstSummaryEvents.find((e) => e.event === 'final')?.data as {
+      kind: string;
+      content: string;
+      citations: Array<{ marker: number; versionNo: number }>;
+    };
+    expect(firstSummaryFinal.kind).toBe('answer');
+    expect(firstSummaryFinal.citations.length).toBeGreaterThan(0);
+    expect(llmCallCount).toBe(1);
+
+    const cachedSummaryRes = await request(app)
+      .post(`/conversations/${convId}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({
+        content: 'describe this doc',
+        documentIds: [upload.body.documentId as string],
+      });
+    expect(cachedSummaryRes.status).toBe(200);
+    const cachedSummaryEvents = parseSseEvents(cachedSummaryRes.text);
+    const cachedSummaryFinal = cachedSummaryEvents.find((e) => e.event === 'final')?.data as {
+      kind: string;
+      content: string;
+      citations: Array<{ marker: number; versionNo: number }>;
+    };
+    expect(cachedSummaryFinal.kind).toBe('answer');
+    expect(cachedSummaryFinal.content).toBe(firstSummaryFinal.content);
+    expect(cachedSummaryFinal.citations.length).toBeGreaterThan(0);
+    expect(llmCallCount).toBe(1);
+  });
+
+  it('refuses summary requests cleanly with no_documents when user has zero ready docs', async () => {
+    const app = createApp({ llmBaseUrlOverride: stubBaseUrl, llmApiKeyOverride: 'stub-key' });
+    const signup = await request(app)
+      .post('/auth/signup')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', '10.3.0.2')
+      .send({
+        email: `empty-summary-${Date.now()}@example.test`,
+        password: 'chat-test-password-123',
+      });
+    expect(signup.status).toBe(201);
+    createdUserIds.push(signup.body.user.id as string);
+    const cookie = extractCookie(signup.headers['set-cookie']);
+
+    const conv = await request(app)
+      .post('/conversations')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({});
+    expect(conv.status).toBe(201);
+
+    const callsBefore = llmCallCount;
+    const res = await request(app)
+      .post(`/conversations/${conv.body.id as string}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'Summarize this document' });
+    expect(res.status).toBe(200);
+    const finalEvt = parseSseEvents(res.text).find((e) => e.event === 'final')?.data as {
+      kind: string;
+      reason?: string;
+    };
+    expect(finalEvt.kind).toBe('not_found');
+    expect(finalEvt.reason).toBe('no_documents');
+    expect(llmCallCount).toBe(callsBefore);
+  });
+
+  it('handles multi-document summary across ready docs without writing single-doc cache', async () => {
+    const app = createApp({ llmBaseUrlOverride: stubBaseUrl, llmApiKeyOverride: 'stub-key' });
+    const signup = await request(app)
+      .post('/auth/signup')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', '10.3.0.3')
+      .send({
+        email: `multi-summary-${Date.now()}@example.test`,
+        password: 'chat-test-password-123',
+      });
+    expect(signup.status).toBe(201);
+    const userId = signup.body.user.id as string;
+    createdUserIds.push(userId);
+    const cookie = extractCookie(signup.headers['set-cookie']);
+
+    const pdfBytes = await readFile(resolve(FIXTURES_OUT_DIR, 'policy_v2.pdf'));
+    const mdBytes = await readFile(resolve(FIXTURES_OUT_DIR, 'notes.md'));
+
+    const up1 = await request(app)
+      .post('/documents')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .field('mode', 'auto')
+      .attach('file', pdfBytes, 'policy_v2.pdf');
+    expect(up1.status).toBe(202);
+    const doc1Id = up1.body.documentId as string;
+
+    const up2 = await request(app)
+      .post('/documents')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .field('mode', 'auto')
+      .attach('file', mdBytes, 'notes.md');
+    expect(up2.status).toBe(202);
+    const doc2Id = up2.body.documentId as string;
+
+    expect(await runWorkerCycle(processIngestionJob)).toBe(true);
+    expect(await runWorkerCycle(processIngestionJob)).toBe(true);
+
+    const conv = await request(app)
+      .post('/conversations')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({});
+    expect(conv.status).toBe(201);
+
+    stubMode = 'answer';
+    const res = await request(app)
+      .post(`/conversations/${conv.body.id as string}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({ content: 'Summarize my documents' });
+    expect(res.status).toBe(200);
+
+    const events = parseSseEvents(res.text);
+    const sourcesEvt = events.find((e) => e.event === 'sources')?.data as Array<{
+      documentId: string;
+    }>;
+    const sourceDocIds = new Set(sourcesEvt.map((s) => s.documentId));
+    expect(sourceDocIds.has(doc1Id)).toBe(true);
+    expect(sourceDocIds.has(doc2Id)).toBe(true);
+
+    const finalEvt = events.find((e) => e.event === 'final')?.data as {
+      kind: string;
+      citations: unknown[];
+    };
+    expect(finalEvt.kind).toBe('answer');
+    expect(finalEvt.citations.length).toBeGreaterThan(0);
+
+    const cachedRows = await withUser(userId, async (tx) => tx.select().from(documentSummaries));
+    expect(cachedRows).toHaveLength(0);
   });
 });

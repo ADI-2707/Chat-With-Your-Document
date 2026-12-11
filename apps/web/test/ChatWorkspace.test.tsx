@@ -1,0 +1,263 @@
+import type { DocumentDetail, DocumentListItem } from '@lens/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatWorkspace } from '@/components/chat/ChatWorkspace';
+
+const DOC_ID = '11111111-1111-4111-8111-111111111111';
+const VER_ID = '22222222-2222-4222-8222-222222222222';
+const CONV_ID = '33333333-3333-4333-8333-333333333333';
+const MSG_ID = '44444444-4444-4444-8444-444444444444';
+const CIT_ID = '55555555-5555-4555-8555-555555555555';
+
+const mockPush = vi.fn();
+const mockDocumentsList = vi.fn<() => Promise<DocumentListItem[]>>();
+const mockDocumentsGet = vi.fn<(id: string) => Promise<DocumentDetail>>();
+const mockConversationsCreate = vi.fn<() => Promise<{ id: string }>>();
+const mockConversationsGet = vi.fn();
+const mockStreamChatQuestion = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return {
+    ...actual,
+    documentsApi: {
+      list: () => mockDocumentsList(),
+      get: (id: string) => mockDocumentsGet(id),
+    },
+    conversationsApi: {
+      create: () => mockConversationsCreate(),
+      get: (id: string) => mockConversationsGet(id),
+    },
+  };
+});
+
+vi.mock('@/lib/sse', () => ({
+  streamChatQuestion: (params: unknown) => mockStreamChatQuestion(params),
+}));
+
+const sampleDoc: DocumentListItem = {
+  id: DOC_ID,
+  title: 'Take-Home Brief',
+  updatedAt: '2026-12-11T10:00:00.000Z',
+  processingVersion: null,
+  currentVersion: {
+    id: VER_ID,
+    versionNo: 1,
+    originalName: 'brief.pdf',
+    mimeType: 'application/pdf',
+    byteSize: 2048,
+    status: 'ready',
+    pageCount: 2,
+    errorCode: null,
+    warnings: [],
+    createdAt: '2026-12-11T09:59:00.000Z',
+    readyAt: '2026-12-11T10:00:00.000Z',
+  },
+};
+
+const sampleDetail: DocumentDetail = {
+  id: DOC_ID,
+  title: 'Take-Home Brief',
+  currentVersionId: VER_ID,
+  outline: [{ level: 2, text: 'The problem', page: 1 }],
+  versions: sampleDoc.currentVersion ? [sampleDoc.currentVersion] : [],
+  createdAt: '2026-12-11T09:59:00.000Z',
+  updatedAt: '2026-12-11T10:00:00.000Z',
+};
+
+function renderWithQuery(ui: React.ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+describe('ChatWorkspace', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDocumentsList.mockResolvedValue([sampleDoc]);
+    mockDocumentsGet.mockResolvedValue(sampleDetail);
+    mockConversationsCreate.mockResolvedValue({ id: CONV_ID });
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Summarize this document',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [],
+    });
+  });
+
+  it('shows Summarize this document starter chip and streams cited summary on click', async () => {
+    mockStreamChatQuestion.mockImplementation(async (params) => {
+      params.onSources?.([
+        {
+          marker: 1,
+          documentId: DOC_ID,
+          title: 'Take-Home Brief',
+          versionNo: 1,
+          pageFrom: 1,
+          pageTo: 1,
+          snippet: 'Build an app where users ask questions in plain language.',
+        },
+      ]);
+      params.onToken?.({ t: 'Overview of the brief [S1].' });
+      params.onFinal?.({
+        messageId: MSG_ID,
+        kind: 'answer',
+        content: 'Overview of the brief [S1].',
+        citations: [
+          {
+            id: CIT_ID,
+            marker: 1,
+            documentId: DOC_ID,
+            versionId: VER_ID,
+            chunkId: null,
+            documentTitle: 'Take-Home Brief',
+            versionNo: 1,
+            pageFrom: 1,
+            pageTo: 1,
+            snippet: 'Build an app where users ask questions in plain language.',
+          },
+        ],
+        unverifiedSentences: [],
+      });
+    });
+
+    renderWithQuery(<ChatWorkspace />);
+
+    const summarizeChip = await screen.findByRole('button', { name: 'Summarize this document' });
+    expect(
+      await screen.findByRole('button', { name: 'What does "The problem" say?' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(summarizeChip);
+
+    await waitFor(() => {
+      expect(mockStreamChatQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: CONV_ID,
+          content: 'Summarize this document',
+        }),
+      );
+    });
+
+    expect(await screen.findByText(/Overview of the brief/)).toBeInTheDocument();
+    expect(mockPush).toHaveBeenCalledWith(`/chat/${CONV_ID}`);
+  });
+
+  it('preserves closestPassages after conversation refetch and supports query auto-trigger', async () => {
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Summarize this document',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [
+        {
+          id: MSG_ID,
+          role: 'assistant',
+          kind: 'not_found',
+          content: "I couldn't find this in your documents.",
+          scopeDocumentIds: [DOC_ID],
+          citations: [],
+          createdAt: '2026-12-11T10:01:00.000Z',
+        },
+      ],
+    });
+
+    mockStreamChatQuestion.mockImplementation(async (params) => {
+      params.onFinal?.({
+        messageId: MSG_ID,
+        kind: 'not_found',
+        content: "I couldn't find this in your documents.",
+        citations: [],
+        unverifiedSentences: [],
+        closestPassages: [
+          {
+            documentId: DOC_ID,
+            documentTitle: 'Take-Home Brief',
+            versionId: VER_ID,
+            versionNo: 1,
+            pageFrom: 1,
+            pageTo: 1,
+            snippet: 'Preserved excerpt across refetch.',
+            score: 0.08,
+          },
+        ],
+        reason: 'weak_evidence',
+      });
+    });
+
+    renderWithQuery(
+      <ChatWorkspace initialDocId={DOC_ID} initialPrompt="Summarize this document" />,
+    );
+
+    await waitFor(() => {
+      expect(mockStreamChatQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          documentIds: [DOC_ID],
+          content: 'Summarize this document',
+        }),
+      );
+    });
+
+    const toggle = await screen.findByRole('button', { name: 'Closest passages (1)' });
+    fireEvent.click(toggle);
+    expect(screen.getByText('Preserved excerpt across refetch.')).toBeInTheDocument();
+  });
+
+  it('shows Summarize my documents when multiple ready documents exist without single-doc scope', async () => {
+    mockDocumentsList.mockResolvedValue([
+      sampleDoc,
+      {
+        ...sampleDoc,
+        id: '66666666-6666-4666-8666-666666666666',
+        title: 'Security Addendum',
+      },
+    ]);
+
+    renderWithQuery(<ChatWorkspace />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Summarize my documents' }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders existing conversation messages even when zero ready documents remain', async () => {
+    mockDocumentsList.mockResolvedValue([]);
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Summarize this document',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [
+        {
+          id: MSG_ID,
+          role: 'assistant',
+          kind: 'redacted',
+          content: 'This answer used a document that has since been deleted.',
+          scopeDocumentIds: [DOC_ID],
+          citations: [],
+          createdAt: '2026-12-11T10:01:00.000Z',
+        },
+      ],
+    });
+
+    renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    expect(
+      await screen.findByText('This answer used a document that has since been deleted.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toBeDisabled();
+  });
+});

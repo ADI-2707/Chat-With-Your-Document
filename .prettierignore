@@ -4,6 +4,10 @@ dist
 out
 coverage
 pnpm-lock.yaml
+*.sarif
+*.tsbuildinfo
+apps/web/next-env.d.ts
 apps/api/test/fixtures/out
 apps/api/src/db/migrations/meta
+models-cache
 eval/RESULTS.md

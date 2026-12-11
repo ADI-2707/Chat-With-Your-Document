@@ -125,6 +125,20 @@ export const AnswerKindSchema = z.enum([
   'redacted',
 ]);
 
+export const SummaryCoverageModeSchema = z.enum(['full', 'sampled']);
+
+export const CachedSummaryCitationSchema = z.object({
+  marker: z.number().int().positive(),
+  documentId: z.string().uuid(),
+  versionId: z.string().uuid(),
+  chunkId: z.string().uuid().nullable(),
+  documentTitle: z.string(),
+  versionNo: z.number().int().positive(),
+  pageFrom: z.number().int().positive().nullable(),
+  pageTo: z.number().int().positive().nullable(),
+  snippet: z.string(),
+});
+
 export const CitationSchema = z.object({
   id: z.string().uuid(),
   marker: z.number().int().positive(),
@@ -200,3 +214,5 @@ export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+export type SummaryCoverageMode = z.infer<typeof SummaryCoverageModeSchema>;
+export type CachedSummaryCitation = z.infer<typeof CachedSummaryCitationSchema>;

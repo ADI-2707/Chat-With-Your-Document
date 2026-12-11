@@ -4,9 +4,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { getConfig } from '../src/config.js';
-import { chunks } from '../src/db/schema.js';
+import { chunks, documentSummaries } from '../src/db/schema.js';
 import { processIngestionJob } from '../src/ingest/pipeline.js';
 import { retrieveCandidates } from '../src/rag/retrieve.js';
+import { getCachedVersionSummary, saveCachedVersionSummary } from '../src/rag/summarize.js';
 import { runWorkerCycle } from '../src/worker.js';
 import { FIXTURES_OUT_DIR, generateAllFixtures } from './fixtures/generate.js';
 import { cleanupTestConnections, deleteTestUsers, getAppPool, withUser } from './helpers.js';
@@ -146,6 +147,36 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
       'SELECT count(*)::int AS cnt FROM chunks',
     );
     expect(rawNoCtx.rows[0]?.cnt).toBe(0);
+
+    await saveCachedVersionSummary({
+      userId: userA,
+      documentId: docIdA,
+      versionId: verIdA,
+      coverageMode: 'full',
+      chunkCount: 1,
+      content: 'Tenant A confidential summary [S1].',
+      citations: [],
+    });
+
+    const summaryForB = await getCachedVersionSummary(userB, verIdA);
+    expect(summaryForB).toBeNull();
+
+    const askSummaryB = await request(app)
+      .post(`/conversations/${convIdB}/messages`)
+      .set('Origin', origin)
+      .set('Cookie', cookieB)
+      .send({ content: 'Summarize this document', documentIds: [docIdA] });
+    expect(askSummaryB.status).toBe(200);
+    expect(askSummaryB.text).toContain('"reason":"no_documents"');
+    expect(askSummaryB.text).not.toContain('Tenant A confidential summary');
+
+    const rawSummariesNoCtx = await getAppPool().query<{ cnt: number }>(
+      'SELECT count(*)::int AS cnt FROM document_summaries',
+    );
+    expect(rawSummariesNoCtx.rows[0]?.cnt).toBe(0);
+
+    const summariesForB = await withUser(userB, async (tx) => tx.select().from(documentSummaries));
+    expect(summariesForB).toHaveLength(0);
 
     const chunksForB = await withUser(userB, async (tx) => tx.select().from(chunks));
     expect(chunksForB).toHaveLength(0);

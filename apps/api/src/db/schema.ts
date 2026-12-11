@@ -1,3 +1,4 @@
+import type { CachedSummaryCitation } from '@lens/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -275,5 +276,34 @@ export const jobs = pgTable(
     index('jobs_claim')
       .on(table.status, table.runAfter)
       .where(sql`${table.status} IN ('queued', 'running')`),
+  ],
+);
+
+export const documentSummaries = pgTable(
+  'document_summaries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    versionId: uuid('version_id').notNull().unique(),
+    coverageMode: text('coverage_mode').notNull(),
+    chunkCount: integer('chunk_count').notNull(),
+    content: text('content').notNull(),
+    citationsJson: jsonb('citations_json').$type<CachedSummaryCitation[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('document_summaries_coverage_check', sql`${table.coverageMode} IN ('full', 'sampled')`),
+    index('document_summaries_user_doc_idx').on(table.userId, table.documentId),
+    foreignKey({
+      columns: [table.versionId, table.userId],
+      foreignColumns: [documentVersions.id, documentVersions.userId],
+      name: 'document_summaries_version_user_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.documentId, table.userId],
+      foreignColumns: [documents.id, documents.userId],
+      name: 'document_summaries_document_user_fk',
+    }).onDelete('cascade'),
   ],
 );

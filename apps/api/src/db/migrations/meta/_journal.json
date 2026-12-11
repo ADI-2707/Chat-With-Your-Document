@@ -15,6 +15,13 @@
       "when": 1796965209245,
       "tag": "0001_rls_constraints_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796982313046,
+      "tag": "0002_document_summaries",
+      "breakpoints": true
     }
   ]
 }

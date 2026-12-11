@@ -1,6 +1,7 @@
 'use client';
 
 import { ERROR_MESSAGES, type DocumentListItem, type ErrorCode } from '@lens/shared';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -122,6 +123,14 @@ export function DocumentRow({
         </div>
 
         <div className="flex items-center gap-2">
+          {doc.currentVersion?.status === 'ready' ? (
+            <Link
+              href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
+              className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+            >
+              Summarize
+            </Link>
+          ) : null}
           {active?.status === 'failed' ? (
             <Button
               variant="secondary"

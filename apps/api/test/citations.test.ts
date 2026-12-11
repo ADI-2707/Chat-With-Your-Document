@@ -52,16 +52,23 @@ describe('Server-side citation and numeric verification', () => {
     expect(res.citations).toHaveLength(0);
   });
 
-  it('normalizes fullwidth lenticular brackets and comma-separated citations', () => {
+  it('normalizes fullwidth lenticular brackets and citation ranges or lists', () => {
+    const baseSource = mockSources[0];
+    if (!baseSource) {
+      throw new Error('Missing mock source');
+    }
+    const twoSources: NumberedSource[] = [baseSource, { ...baseSource, marker: 2 }];
     const res = verifyGeneratedAnswer({
-      rawText: 'Full-time staff receive 24 days of annual leave【S1】.',
-      sources: mockSources,
+      rawText: 'Full-time staff receive 24 days of annual leave【S1】 and overview [S1–S2].',
+      sources: twoSources,
       initialMode: 'answer',
     });
 
     expect(res.kind).toBe('answer');
-    expect(res.content).toBe('Full-time staff receive 24 days of annual leave[S1].');
-    expect(res.citations).toHaveLength(1);
+    expect(res.content).toBe(
+      'Full-time staff receive 24 days of annual leave[S1] and overview [S1][S2].',
+    );
+    expect(res.citations).toHaveLength(2);
   });
 
   it('flags mismatched numbers in sentences against cited sources', () => {

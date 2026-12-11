@@ -22,13 +22,13 @@ export function buildFallbackPassagesText(sources: NumberedSource[]): string {
   return lines.join('\n');
 }
 
-function isTemperatureUnsupportedError(err: unknown): boolean {
+function isUnsupportedParamError(err: unknown, param: string): boolean {
   if (!err || typeof err !== 'object') {
     return false;
   }
   const status = (err as { status?: unknown }).status;
   const msg = String((err as { message?: unknown }).message ?? '').toLowerCase();
-  return status === 400 && msg.includes('temperature');
+  return status === 400 && msg.includes(param);
 }
 
 function isFallbackEligibleError(err: unknown): boolean {
@@ -71,12 +71,15 @@ export async function streamLlmAnswer(params: {
     maxRetries: 1,
   });
 
-  const createStream = async (useTemperature: boolean) =>
+  const useReasoningLow = config.LLM_PROVIDER === 'groq' && /gpt-oss/i.test(config.LLM_MODEL);
+
+  const createStream = async (useTemperature: boolean, useReasoningEffort: boolean) =>
     client.chat.completions.create(
       {
         model: config.LLM_MODEL,
         stream: true,
         ...(useTemperature ? { temperature: 0 } : {}),
+        ...(useReasoningEffort ? { reasoning_effort: 'low' as const } : {}),
         max_tokens: config.LLM_MAX_OUTPUT_TOKENS,
         messages: params.messages,
       },
@@ -86,10 +89,12 @@ export async function streamLlmAnswer(params: {
   try {
     let stream;
     try {
-      stream = await createStream(true);
+      stream = await createStream(true, useReasoningLow);
     } catch (err) {
-      if (isTemperatureUnsupportedError(err)) {
-        stream = await createStream(false);
+      const stripTemp = isUnsupportedParamError(err, 'temperature');
+      const stripReasoning = isUnsupportedParamError(err, 'reasoning');
+      if (stripTemp || stripReasoning) {
+        stream = await createStream(!stripTemp, useReasoningLow && !stripReasoning);
       } else {
         throw err;
       }

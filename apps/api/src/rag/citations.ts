@@ -44,7 +44,22 @@ function extractSnippet(content: string): string {
 
 function normalizeCitationSyntax(text: string): string {
   const asciiBrackets = text.replace(/【/g, '[').replace(/】/g, ']');
-  return asciiBrackets.replace(/\[(S\d+(?:\s*,\s*S\d+)+)\]/gi, (_full, inner: string) =>
+  const expandedRanges = asciiBrackets.replace(
+    /\[S(\d+)\s*[–—-]\s*S(\d+)\]/gi,
+    (_full, startStr: string, endStr: string) => {
+      const start = Number(startStr);
+      const end = Number(endStr);
+      if (!Number.isInteger(start) || !Number.isInteger(end) || end < start || end - start > 10) {
+        return `[S${startStr}][S${endStr}]`;
+      }
+      const tags: string[] = [];
+      for (let i = start; i <= end; i++) {
+        tags.push(`[S${i}]`);
+      }
+      return tags.join('');
+    },
+  );
+  return expandedRanges.replace(/\[(S\d+(?:\s*,\s*S\d+)+)\]/gi, (_full, inner: string) =>
     inner
       .split(',')
       .map((part) => `[${part.trim().toUpperCase()}]`)
