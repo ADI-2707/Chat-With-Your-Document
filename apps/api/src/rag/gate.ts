@@ -67,9 +67,13 @@ export function evaluateEvidenceGate(params: {
     };
   }
 
-  const selected = params.scoredCandidates
-    .filter((c) => c.rerankScore >= bestScore * 0.5)
-    .slice(0, config.RAG_TOP_K);
+  const minRelativeScore = Math.max(minScore, bestScore * 0.35);
+  const aboveFloor = params.scoredCandidates.filter((c) => c.rerankScore >= minScore);
+  const relativeSelected = aboveFloor.filter((c) => c.rerankScore >= minRelativeScore);
+  const minCount = Math.min(3, aboveFloor.length, config.RAG_TOP_K);
+  const selected = (
+    relativeSelected.length >= minCount ? relativeSelected : aboveFloor.slice(0, minCount)
+  ).slice(0, config.RAG_TOP_K);
 
   return {
     pass: true,
