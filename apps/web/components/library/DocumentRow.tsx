@@ -84,11 +84,11 @@ export function DocumentRow({
             </form>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-[length:var(--text-h3)] font-medium text-[--color-text]">
+              <h2 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
                 {doc.title}
               </h2>
               {active ? (
-                <span className="font-mono text-[length:var(--text-micro)] text-[--color-text-secondary]">
+                <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-secondary)">
                   v{active.versionNo}
                 </span>
               ) : null}
@@ -97,7 +97,7 @@ export function DocumentRow({
           )}
 
           {doc.currentVersion ? (
-            <div className="flex flex-wrap items-center gap-3 text-[length:var(--text-small)] text-[--color-text-secondary]">
+            <div className="flex flex-wrap items-center gap-3 text-[length:var(--text-small)] text-(--color-text-secondary)">
               <span className="font-mono">{formatBytes(doc.currentVersion.byteSize)}</span>
               {doc.currentVersion.pageCount !== null ? (
                 <span>{doc.currentVersion.pageCount} pages</span>
@@ -106,7 +106,7 @@ export function DocumentRow({
                 href={`/api/documents/${doc.id}/versions/${doc.currentVersion.id}/file`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-[--color-brand-text] hover:underline"
+                className="font-medium text-(--color-brand-text) hover:underline"
               >
                 Open file ↗
               </a>
@@ -114,7 +114,7 @@ export function DocumentRow({
           ) : null}
 
           {doc.processingVersion && doc.currentVersion ? (
-            <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+            <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
               v{doc.currentVersion.versionNo} remains active until v
               {doc.processingVersion.versionNo} finishes.
             </p>
@@ -153,7 +153,7 @@ export function DocumentRow({
       {failedErrorText ? (
         <div
           role="alert"
-          className="rounded-[--radius-md] bg-[--color-danger-soft] px-3 py-2 text-[length:var(--text-small)] text-[--color-danger]"
+          className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
         >
           {failedErrorText}
         </div>
@@ -177,8 +177,8 @@ export function DocumentRow({
         title="Delete document permanently?"
       >
         <div className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
-            Deleting <span className="font-medium text-[--color-text]">{doc.title}</span> removes
+          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+            Deleting <span className="font-medium text-(--color-text)">{doc.title}</span> removes
             the file, all versions, embeddings, and redacts any chat answers that cited it.
           </p>
           <div className="flex justify-end gap-2">

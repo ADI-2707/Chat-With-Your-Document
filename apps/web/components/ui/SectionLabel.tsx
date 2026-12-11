@@ -12,7 +12,7 @@ export function SectionLabel({
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-2 text-[length:var(--text-micro)] font-medium uppercase tracking-[0.08em] text-[--color-brand-text]',
+        'inline-flex items-center gap-2 text-[length:var(--text-micro)] font-medium uppercase tracking-[0.08em] text-(--color-brand-text)',
         className,
       )}
     >

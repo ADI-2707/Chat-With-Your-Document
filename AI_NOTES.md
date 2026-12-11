@@ -12,6 +12,7 @@
 - **express-rate-limit IPv6 key generator:** `express-rate-limit@8.7.6` emits `ERR_ERL_KEY_GEN_IPV6` when custom `keyGenerator` reads `req.ip` directly. Fixed in commit `e8e995e` by wrapping with `ipKeyGenerator` and switching to named `rateLimit` imports.
 - **TypeScript 6 defaults:** TS `6.0.3` defaults `types` to `[]` unless `"types": ["node"]` is set in `tsconfig.json`, and `isolatedModules: true` rejects ambient `const enum Algorithm` from `@node-rs/argon2`. Fixed by adding `"types": ["node"]` and passing numeric `algorithm: 2` (`Argon2id`) in `apps/api/src/auth/passwords.ts`.
 - **pnpm native build scripts:** `pnpm@10.34.10` ignores postinstall scripts by default (`esbuild`, `onnxruntime-node`, `protobufjs`, `sharp`). Added `pnpm.onlyBuiltDependencies` in root `package.json`.
+- **Tailwind CSS v4 CSS-variable shorthand:** Tailwind v3 arbitrary syntax `bg-[--color-hero]` compiles in Tailwind v4 to `background-color: --color-hero` (missing `var(...)`), leaving surfaces transparent. Fixed by migrating all `[--token]` classes to Tailwind v4 parenthesis shorthand `(--token)` across `apps/web`, verified in compiled CSS output, and adding dev-only `'unsafe-eval'` to CSP plus `apps/web/app/icon.svg`.
 
 ## Decisions the agent made where the plan was ambiguous
 

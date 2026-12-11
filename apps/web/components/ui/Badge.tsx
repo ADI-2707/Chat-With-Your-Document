@@ -3,15 +3,15 @@ import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1.5 rounded-[--radius-pill] px-2.5 py-0.5 text-[length:var(--text-micro)] font-medium tracking-[0.04em]',
+  'inline-flex items-center gap-1.5 rounded-(--radius-pill) px-2.5 py-0.5 text-[length:var(--text-micro)] font-medium tracking-[0.04em]',
   {
     variants: {
       variant: {
-        neutral: 'bg-[--color-surface-muted] text-[--color-text-secondary]',
-        processing: 'bg-[--color-brand-soft] text-[--color-brand-text]',
-        ready: 'bg-[--color-success-soft] text-[--color-success]',
-        failed: 'bg-[--color-danger-soft] text-[--color-danger]',
-        warning: 'bg-[--color-warning-soft] text-[--color-warning]',
+        neutral: 'bg-(--color-surface-muted) text-(--color-text-secondary)',
+        processing: 'bg-(--color-brand-soft) text-(--color-brand-text)',
+        ready: 'bg-(--color-success-soft) text-(--color-success)',
+        failed: 'bg-(--color-danger-soft) text-(--color-danger)',
+        warning: 'bg-(--color-warning-soft) text-(--color-warning)',
       },
     },
     defaultVariants: {

@@ -17,9 +17,9 @@ export function EmptyState({
 }) {
   return (
     <Card className="flex flex-col items-center py-12 text-center">
-      <div className="mb-3 text-[--color-text-muted]">{icon}</div>
-      <h3 className="text-[length:var(--text-h3)] font-medium text-[--color-text]">{title}</h3>
-      <p className="mt-1 max-w-md text-[length:var(--text-small)] text-[--color-text-secondary]">
+      <div className="mb-3 text-(--color-text-muted)">{icon}</div>
+      <h3 className="text-[length:var(--text-h3)] font-medium text-(--color-text)">{title}</h3>
+      <p className="mt-1 max-w-md text-[length:var(--text-small)] text-(--color-text-secondary)">
         {description}
       </p>
       {ctaLabel && ctaHref ? (

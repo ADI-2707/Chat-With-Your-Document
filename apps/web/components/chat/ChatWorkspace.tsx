@@ -172,10 +172,10 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
   return (
     <div className="flex h-screen">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-[--color-border] bg-[--color-surface] px-6 py-3">
+        <header className="flex items-center justify-between border-b border-(--color-border) bg-(--color-surface) px-6 py-3">
           <div className="min-w-0">
             <SectionLabel number="02" label="Ask" />
-            <h1 className="truncate text-[length:var(--text-h3)] font-medium text-[--color-text]">
+            <h1 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
               {convQuery.data?.conversation.title ?? 'New conversation'}
             </h1>
           </div>
@@ -212,10 +212,10 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
               />
             ) : localMessages.length === 0 && streamingContent === null ? (
               <div className="space-y-4 py-8">
-                <h2 className="text-[length:var(--text-h2)] font-semibold text-[--color-text]">
+                <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
                   Ask anything in your documents
                 </h2>
-                <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+                <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
                   Every answer includes clickable source citations, or refuses if the evidence is
                   missing.
                 </p>
@@ -251,7 +251,7 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
           </div>
         </div>
 
-        <div className="border-t border-[--color-border] bg-[--color-bg] px-6 py-4">
+        <div className="border-t border-(--color-border) bg-(--color-bg) px-6 py-4">
           <div className="mx-auto max-w-[760px] space-y-2.5">
             <DocScopePicker
               documents={docsQuery.data ?? []}

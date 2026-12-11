@@ -48,7 +48,7 @@ function renderTokenizedText(
           <span
             key={`num-${index}-${pIdx}`}
             title="This number wasn't found in the cited source"
-            className="border-b-2 border-dotted border-[--color-warning] bg-[--color-warning-soft]/50 px-0.5"
+            className="border-b-2 border-dotted border-(--color-warning) bg-(--color-warning-soft)/50 px-0.5"
           >
             {part}
           </span>
@@ -126,7 +126,7 @@ export function MarkdownSafe({
     );
 
   return (
-    <div className="prose-sm max-w-[72ch] space-y-2 text-[length:var(--text-body)] leading-[1.6] text-[--color-text]">
+    <div className="prose-sm max-w-[72ch] space-y-2 text-[length:var(--text-body)] leading-[1.6] text-(--color-text)">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[[rehypeSanitize, sanitizeSchema]]}
@@ -137,18 +137,18 @@ export function MarkdownSafe({
           p: ({ children }) => <p>{decorate(children)}</p>,
           li: ({ children }) => <li className="ml-5 list-disc">{decorate(children)}</li>,
           td: ({ children }) => (
-            <td className="border border-[--color-border] px-2.5 py-1.5 text-[length:var(--text-small)]">
+            <td className="border border-(--color-border) px-2.5 py-1.5 text-[length:var(--text-small)]">
               {decorate(children)}
             </td>
           ),
           th: ({ children }) => (
-            <th className="border border-[--color-border] bg-[--color-surface-muted] px-2.5 py-1.5 text-left text-[length:var(--text-small)] font-medium">
+            <th className="border border-(--color-border) bg-(--color-surface-muted) px-2.5 py-1.5 text-left text-[length:var(--text-small)] font-medium">
               {decorate(children)}
             </th>
           ),
           table: ({ children }) => (
             <div className="my-2 overflow-x-auto">
-              <table className="w-full border-collapse border border-[--color-border]">
+              <table className="w-full border-collapse border border-(--color-border)">
                 {children}
               </table>
             </div>

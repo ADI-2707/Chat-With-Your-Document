@@ -103,10 +103,10 @@ export default function LibraryPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-8">
       <div>
         <SectionLabel number="01" label="Library" />
-        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-[--color-text]">
+        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
           Your documents
         </h1>
-        <p className="mt-1 text-[length:var(--text-small)] text-[--color-text-secondary]">
+        <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
           Files are parsed and embedded privately. Only the latest ready version answers questions.
         </p>
       </div>

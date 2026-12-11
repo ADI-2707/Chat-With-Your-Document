@@ -61,27 +61,27 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-6 p-8">
       <div>
         <SectionLabel number="01" label="Account" />
-        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-[--color-text]">
+        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
           Settings
         </h1>
       </div>
 
       <Card className="space-y-4">
         <div>
-          <h2 className="text-[length:var(--text-h3)] font-medium text-[--color-text]">Profile</h2>
-          <p className="mt-1 text-[length:var(--text-small)] text-[--color-text-secondary]">
+          <h2 className="text-[length:var(--text-h3)] font-medium text-(--color-text)">Profile</h2>
+          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
             Signed in as{' '}
-            <span className="font-mono text-[--color-text]">
+            <span className="font-mono text-(--color-text)">
               {meQuery.data?.user.email ?? 'Loading...'}
             </span>
           </p>
         </div>
 
-        <div className="border-t border-[--color-border] pt-4">
-          <h3 className="text-[length:var(--text-body)] font-medium text-[--color-text]">
+        <div className="border-t border-(--color-border) pt-4">
+          <h3 className="text-[length:var(--text-body)] font-medium text-(--color-text)">
             Active sessions
           </h3>
-          <p className="mt-1 text-[length:var(--text-small)] text-[--color-text-secondary]">
+          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
             Revoke every active session token across all browsers and devices.
           </p>
           <Button
@@ -96,11 +96,11 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      <Card className="border-[--color-danger-soft] space-y-3">
-        <h2 className="text-[length:var(--text-h3)] font-medium text-[--color-danger]">
+      <Card className="border-(--color-danger-soft) space-y-3">
+        <h2 className="text-[length:var(--text-h3)] font-medium text-(--color-danger)">
           Delete account
         </h2>
-        <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+        <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
           Permanently remove your account, uploaded files, versions, embeddings, conversations, and
           citations in a single transaction. This cannot be undone.
         </p>
@@ -123,9 +123,9 @@ export default function SettingsPage() {
         title="Confirm account deletion"
       >
         <form onSubmit={handleDeleteSubmit} className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
             Type your account email{' '}
-            <span className="font-mono text-[--color-text]">{meQuery.data?.user.email}</span> to
+            <span className="font-mono text-(--color-text)">{meQuery.data?.user.email}</span> to
             confirm permanent deletion.
           </p>
           <Input

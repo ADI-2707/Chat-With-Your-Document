@@ -45,7 +45,7 @@ export function UploadDropzone({
       onDrop={handleDrop}
       className={cn(
         'border-dashed transition-colors',
-        dragging ? 'border-[--color-brand] bg-[--color-brand-soft]' : '',
+        dragging ? 'border-(--color-brand) bg-(--color-brand-soft)' : '',
       )}
     >
       <div className="flex flex-col items-center justify-center gap-3 py-4 text-center">
@@ -62,23 +62,23 @@ export function UploadDropzone({
             }
           }}
         />
-        <p className="text-[length:var(--text-body)] font-medium text-[--color-text]">
+        <p className="text-[length:var(--text-body)] font-medium text-(--color-text)">
           Drop a PDF, DOCX, TXT, or Markdown file here
         </p>
-        <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+        <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
           Up to {Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB per file, {MAX_PDF_PAGES} PDF pages,{' '}
           {MAX_DOCUMENTS_PER_USER} documents per account.
         </p>
 
         {uploading ? (
           <div className="w-full max-w-xs space-y-1.5">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[--color-surface-muted]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-(--color-surface-muted)">
               <div
-                className="h-full bg-[--color-brand] transition-all"
+                className="h-full bg-(--color-brand) transition-all"
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <p className="font-mono text-[length:var(--text-micro)] text-[--color-text-secondary]">
+            <p className="font-mono text-[length:var(--text-micro)] text-(--color-text-secondary)">
               Uploading {progress}%
             </p>
           </div>

@@ -58,14 +58,14 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className="flex min-h-screen bg-[--color-bg] text-[--color-text]">
-      <aside className="flex w-[240px] shrink-0 flex-col border-r border-[--color-border] bg-[--color-surface]">
-        <div className="border-b border-[--color-border] p-4">
+    <div className="flex min-h-screen bg-(--color-bg) text-(--color-text)">
+      <aside className="flex w-[240px] shrink-0 flex-col border-r border-(--color-border) bg-(--color-surface)">
+        <div className="border-b border-(--color-border) p-4">
           <Link href="/" className="flex flex-col">
-            <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h3)] font-semibold tracking-tight text-[--color-text]">
+            <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h3)] font-semibold tracking-tight text-(--color-text)">
               Lens Docs
             </span>
-            <span className="text-[length:var(--text-micro)] text-[--color-text-secondary]">
+            <span className="text-[length:var(--text-micro)] text-(--color-text-secondary)">
               by ViralLens
             </span>
           </Link>
@@ -89,10 +89,10 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'block rounded-[--radius-md] px-3 py-2 text-[length:var(--text-small)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-focus]',
+                  'block rounded-(--radius-md) px-3 py-2 text-[length:var(--text-small)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
                   active
-                    ? 'bg-[--color-brand-soft] text-[--color-brand-text]'
-                    : 'text-[--color-text-secondary] hover:bg-[--color-surface-muted] hover:text-[--color-text]',
+                    ? 'bg-(--color-brand-soft) text-(--color-brand-text)'
+                    : 'text-(--color-text-secondary) hover:bg-(--color-surface-muted) hover:text-(--color-text)',
                 )}
               >
                 {item.label}
@@ -102,7 +102,7 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="flex-1 overflow-y-auto px-3 py-2">
-          <p className="px-3 pb-1 text-[length:var(--text-micro)] font-medium uppercase tracking-[0.08em] text-[--color-text-muted]">
+          <p className="px-3 pb-1 text-[length:var(--text-micro)] font-medium uppercase tracking-[0.08em] text-(--color-text-muted)">
             Recent chats
           </p>
           {conversationsQuery.isLoading ? (
@@ -119,10 +119,10 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
                     <Link
                       href={`/chat/${conv.id}`}
                       className={cn(
-                        'block truncate rounded-[--radius-sm] px-3 py-1.5 text-[length:var(--text-small)] transition-colors',
+                        'block truncate rounded-(--radius-sm) px-3 py-1.5 text-[length:var(--text-small)] transition-colors',
                         active
-                          ? 'bg-[--color-surface-muted] font-medium text-[--color-text]'
-                          : 'text-[--color-text-secondary] hover:bg-[--color-surface-muted] hover:text-[--color-text]',
+                          ? 'bg-(--color-surface-muted) font-medium text-(--color-text)'
+                          : 'text-(--color-text-secondary) hover:bg-(--color-surface-muted) hover:text-(--color-text)',
                       )}
                       title={conv.title}
                     >
@@ -135,13 +135,13 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        <div className="border-t border-[--color-border] p-3">
+        <div className="border-t border-(--color-border) p-3">
           {meQuery.isLoading ? (
             <Skeleton className="h-8 w-full" />
           ) : meQuery.data?.user ? (
             <div className="space-y-2">
               <p
-                className="truncate px-1 text-[length:var(--text-small)] text-[--color-text-secondary]"
+                className="truncate px-1 text-[length:var(--text-small)] text-(--color-text-secondary)"
                 title={meQuery.data.user.email}
               >
                 {meQuery.data.user.email}

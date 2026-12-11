@@ -29,7 +29,7 @@ export function Composer({
   }
 
   return (
-    <div className="flex items-end gap-2 rounded-[--radius-lg] border border-[--color-border] bg-[--color-surface] p-3 shadow-[--shadow-card]">
+    <div className="flex items-end gap-2 rounded-(--radius-lg) border border-(--color-border) bg-(--color-surface) p-3 shadow-(--shadow-card)">
       <textarea
         rows={2}
         value={value}
@@ -39,7 +39,7 @@ export function Composer({
         onKeyDown={handleKeyDown}
         placeholder="Ask a question about your documents… (Enter to send, Shift+Enter for new line)"
         aria-label="Ask a question"
-        className="min-h-[44px] flex-1 resize-none bg-transparent text-[length:var(--text-body)] text-[--color-text] placeholder:text-[--color-text-muted] focus:outline-none"
+        className="min-h-[44px] flex-1 resize-none bg-transparent text-[length:var(--text-body)] text-(--color-text) placeholder:text-(--color-text-muted) focus:outline-none"
       />
       {streaming ? (
         <Button variant="secondary" size="sm" onClick={onStop}>

@@ -36,7 +36,7 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
         }
       }}
       className={cn(
-        'm-auto w-full max-w-md rounded-[--radius-lg] border border-[--color-border] bg-[--color-surface] p-6 text-[--color-text] shadow-[--shadow-float] backdrop:bg-black/40',
+        'm-auto w-full max-w-md rounded-(--radius-lg) border border-(--color-border) bg-(--color-surface) p-6 text-(--color-text) shadow-(--shadow-float) backdrop:bg-black/40',
         className,
       )}
     >
@@ -46,7 +46,7 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="rounded-[--radius-sm] p-1 text-[--color-text-secondary] hover:bg-[--color-surface-muted] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-focus]"
+          className="rounded-(--radius-sm) p-1 text-(--color-text-secondary) hover:bg-(--color-surface-muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)"
         >
           <svg
             className="h-4 w-4"

@@ -28,9 +28,9 @@ export function VersionPrompt({
     <Dialog open={open} onClose={onClose} title="Upload as new version?">
       {candidate ? (
         <div className="space-y-4">
-          <p className="text-[length:var(--text-body)] text-[--color-text-secondary]">
+          <p className="text-[length:var(--text-body)] text-(--color-text-secondary)">
             Is this a new version of{' '}
-            <span className="font-medium text-[--color-text]">{candidate.title}</span> (v
+            <span className="font-medium text-(--color-text)">{candidate.title}</span> (v
             {candidate.currentVersionNo})? Replacing will supersede v{candidate.currentVersionNo}{' '}
             once the new version finishes indexing.
           </p>

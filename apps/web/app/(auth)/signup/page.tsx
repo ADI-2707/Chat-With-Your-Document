@@ -58,21 +58,21 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[--color-bg] px-4 py-12">
+    <div className="flex min-h-screen items-center justify-center bg-(--color-bg) px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="inline-flex items-baseline gap-2">
-            <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h2)] font-semibold tracking-tight text-[--color-text]">
+            <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h2)] font-semibold tracking-tight text-(--color-text)">
               Lens Docs
             </span>
-            <span className="text-[length:var(--text-small)] text-[--color-text-secondary]">
+            <span className="text-[length:var(--text-small)] text-(--color-text-secondary)">
               by ViralLens
             </span>
           </Link>
-          <h1 className="mt-4 text-[length:var(--text-h1)] font-semibold text-[--color-text]">
+          <h1 className="mt-4 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
             Create your account
           </h1>
-          <p className="mt-1 text-[length:var(--text-small)] text-[--color-text-secondary]">
+          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
             Your documents stay isolated to your account.
           </p>
         </div>
@@ -82,7 +82,7 @@ export default function SignupPage() {
             {formError ? (
               <div
                 role="alert"
-                className="rounded-[--radius-md] bg-[--color-danger-soft] px-3 py-2 text-[length:var(--text-small)] text-[--color-danger]"
+                className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
               >
                 {formError}
               </div>
@@ -116,9 +116,9 @@ export default function SignupPage() {
           </form>
         </Card>
 
-        <p className="text-center text-[length:var(--text-small)] text-[--color-text-secondary]">
+        <p className="text-center text-[length:var(--text-small)] text-(--color-text-secondary)">
           Already have an account?{' '}
-          <Link href="/login" className="font-medium text-[--color-brand-text] hover:underline">
+          <Link href="/login" className="font-medium text-(--color-brand-text) hover:underline">
             Sign in
           </Link>
         </p>

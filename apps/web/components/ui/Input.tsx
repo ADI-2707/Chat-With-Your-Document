@@ -17,7 +17,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       {label ? (
         <label
           htmlFor={inputId}
-          className="text-[length:var(--text-small)] font-medium text-[--color-text]"
+          className="text-[length:var(--text-small)] font-medium text-(--color-text)"
         >
           {label}
         </label>
@@ -26,17 +26,17 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         id={inputId}
         className={cn(
-          'h-10 w-full rounded-[--radius-md] border bg-[--color-surface] px-3 text-[length:var(--text-body)] text-[--color-text] placeholder:text-[--color-text-muted] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-focus]',
-          error ? 'border-[--color-danger]' : 'border-[--color-border]',
+          'h-10 w-full rounded-(--radius-md) border bg-(--color-surface) px-3 text-[length:var(--text-body)] text-(--color-text) placeholder:text-(--color-text-muted) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
+          error ? 'border-(--color-danger)' : 'border-(--color-border)',
           className,
         )}
         aria-invalid={Boolean(error)}
         {...props}
       />
       {error ? (
-        <p className="text-[length:var(--text-small)] text-[--color-danger]">{error}</p>
+        <p className="text-[length:var(--text-small)] text-(--color-danger)">{error}</p>
       ) : hint ? (
-        <p className="text-[length:var(--text-small)] text-[--color-text-secondary]">{hint}</p>
+        <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">{hint}</p>
       ) : null}
     </div>
   );
@@ -57,7 +57,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
       {label ? (
         <label
           htmlFor={inputId}
-          className="text-[length:var(--text-small)] font-medium text-[--color-text]"
+          className="text-[length:var(--text-small)] font-medium text-(--color-text)"
         >
           {label}
         </label>
@@ -66,15 +66,15 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
         ref={ref}
         id={inputId}
         className={cn(
-          'w-full rounded-[--radius-md] border bg-[--color-surface] px-3 py-2 text-[length:var(--text-body)] text-[--color-text] placeholder:text-[--color-text-muted] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-focus]',
-          error ? 'border-[--color-danger]' : 'border-[--color-border]',
+          'w-full rounded-(--radius-md) border bg-(--color-surface) px-3 py-2 text-[length:var(--text-body)] text-(--color-text) placeholder:text-(--color-text-muted) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
+          error ? 'border-(--color-danger)' : 'border-(--color-border)',
           className,
         )}
         aria-invalid={Boolean(error)}
         {...props}
       />
       {error ? (
-        <p className="text-[length:var(--text-small)] text-[--color-danger]">{error}</p>
+        <p className="text-[length:var(--text-small)] text-(--color-danger)">{error}</p>
       ) : null}
     </div>
   );

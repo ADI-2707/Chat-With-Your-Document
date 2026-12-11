@@ -41,7 +41,7 @@ export function MessageList({
         if (msg.role === 'user') {
           return (
             <div key={msg.id} className="flex justify-end">
-              <div className="max-w-[72ch] rounded-[--radius-lg] bg-[--color-brand] px-4 py-2.5 text-[length:var(--text-body)] text-[--color-on-brand]">
+              <div className="max-w-[72ch] rounded-(--radius-lg) bg-(--color-brand) px-4 py-2.5 text-[length:var(--text-body)] text-(--color-on-brand)">
                 {msg.content}
               </div>
             </div>
@@ -60,7 +60,7 @@ export function MessageList({
 
         if (msg.kind === 'redacted') {
           return (
-            <Card key={msg.id} className="bg-[--color-surface-muted] text-[--color-text-secondary]">
+            <Card key={msg.id} className="bg-(--color-surface-muted) text-(--color-text-secondary)">
               <p className="text-[length:var(--text-small)] italic">{msg.content}</p>
             </Card>
           );
@@ -71,11 +71,11 @@ export function MessageList({
             key={msg.id}
             className={cn(
               'space-y-2',
-              msg.kind === 'fallback_passages' ? 'border-[--color-warning]' : '',
+              msg.kind === 'fallback_passages' ? 'border-(--color-warning)' : '',
             )}
           >
             {msg.kind === 'fallback_passages' ? (
-              <p className="text-[length:var(--text-micro)] font-medium uppercase tracking-[0.06em] text-[--color-warning]">
+              <p className="text-[length:var(--text-micro)] font-medium uppercase tracking-[0.06em] text-(--color-warning)">
                 Fallback passages mode
               </p>
             ) : null}
@@ -95,7 +95,7 @@ export function MessageList({
           {statusStage ? (
             <p
               aria-live="polite"
-              className="text-[length:var(--text-small)] text-[--color-text-secondary]"
+              className="text-[length:var(--text-small)] text-(--color-text-secondary)"
             >
               {statusStage === 'searching'
                 ? 'Searching your documents…'
@@ -140,10 +140,10 @@ export function DocScopePicker({
         type="button"
         onClick={() => onChange([])}
         className={cn(
-          'rounded-[--radius-pill] px-2.5 py-1 text-[length:var(--text-micro)] font-medium transition-colors cursor-pointer',
+          'rounded-(--radius-pill) px-2.5 py-1 text-[length:var(--text-micro)] font-medium transition-colors cursor-pointer',
           allSelected
-            ? 'bg-[--color-brand] text-[--color-on-brand]'
-            : 'bg-[--color-surface-muted] text-[--color-text-secondary] hover:text-[--color-text]',
+            ? 'bg-(--color-brand) text-(--color-on-brand)'
+            : 'bg-(--color-surface-muted) text-(--color-text-secondary) hover:text-(--color-text)',
         )}
       >
         All documents
@@ -162,10 +162,10 @@ export function DocScopePicker({
               }
             }}
             className={cn(
-              'max-w-[180px] truncate rounded-[--radius-pill] px-2.5 py-1 text-[length:var(--text-micro)] font-medium transition-colors cursor-pointer',
+              'max-w-[180px] truncate rounded-(--radius-pill) px-2.5 py-1 text-[length:var(--text-micro)] font-medium transition-colors cursor-pointer',
               active
-                ? 'bg-[--color-brand-soft] text-[--color-brand-text] ring-1 ring-[--color-brand]'
-                : 'bg-[--color-surface-muted] text-[--color-text-secondary] hover:text-[--color-text]',
+                ? 'bg-(--color-brand-soft) text-(--color-brand-text) ring-1 ring-(--color-brand)'
+                : 'bg-(--color-surface-muted) text-(--color-text-secondary) hover:text-(--color-text)',
             )}
             title={doc.title}
           >

@@ -48,13 +48,13 @@ export function CitationChip({
       title={citation?.snippet ?? ariaLabel}
       aria-label={ariaLabel}
       className={cn(
-        'mx-0.5 inline-flex items-center rounded-[--radius-pill] px-2 py-0.5 align-baseline font-mono text-[length:var(--text-micro)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--color-focus] cursor-pointer',
+        'mx-0.5 inline-flex items-center rounded-(--radius-pill) px-2 py-0.5 align-baseline font-mono text-[length:var(--text-micro)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer',
         isDeleted
-          ? 'bg-[--color-surface-muted] text-[--color-text-muted] line-through'
+          ? 'bg-(--color-surface-muted) text-(--color-text-muted) line-through'
           : isSuperseded
-            ? 'bg-[--color-warning-soft] text-[--color-warning]'
-            : 'bg-[--color-citation] text-[--color-citation-text] hover:bg-[--color-vl-blue-100]',
-        selected ? 'ring-2 ring-[--color-focus]' : '',
+            ? 'bg-(--color-warning-soft) text-(--color-warning)'
+            : 'bg-(--color-citation) text-(--color-citation-text) hover:bg-(--color-vl-blue-100)',
+        selected ? 'ring-2 ring-(--color-focus)' : '',
       )}
     >
       {label}
