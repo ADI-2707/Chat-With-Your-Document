@@ -7,7 +7,9 @@ coverage/
 .env.*
 !.env.example
 *.log
+*.sarif
 *.tsbuildinfo
+.eslintcache
 apps/web/next-env.d.ts
 .DS_Store
 Thumbs.db
