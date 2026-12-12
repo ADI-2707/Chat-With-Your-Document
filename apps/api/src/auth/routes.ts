@@ -47,16 +47,21 @@ export function createAuthRouter(): Router {
   const router = Router();
 
   router.post('/signup', signupLimiter, validateBody(SignupInputSchema), async (req, res) => {
-    const { email, password } = req.body as SignupInput;
+    const { firstName, lastName, email, password } = req.body as SignupInput;
     const passwordHash = await hashPassword(password);
     const db = getDb();
 
-    let created: { id: string; email: string } | undefined;
+    let created: { id: string; email: string; firstName: string; lastName: string } | undefined;
     try {
       const rows = await db
         .insert(users)
-        .values({ email, passwordHash })
-        .returning({ id: users.id, email: users.email });
+        .values({ email, firstName, lastName, passwordHash })
+        .returning({
+          id: users.id,
+          email: users.email,
+          firstName: users.firstName,
+          lastName: users.lastName,
+        });
       created = rows[0];
     } catch (err) {
       if (isPgUniqueViolation(err)) {
@@ -86,6 +91,8 @@ export function createAuthRouter(): Router {
       .select({
         id: users.id,
         email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
         passwordHash: users.passwordHash,
       })
       .from(users)
@@ -106,7 +113,14 @@ export function createAuthRouter(): Router {
       ip: req.ip,
     });
     setSessionCookie(res, token);
-    res.status(200).json({ user: { id: user.id, email: user.email } });
+    res.status(200).json({
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+    });
   });
 
   router.post('/logout', requireAuth, async (req, res) => {

@@ -7,6 +7,8 @@ import { findActiveSession, SESSION_COOKIE_NAME } from './sessions.js';
 export interface AuthUser {
   id: string;
   email: string;
+  firstName: string;
+  lastName: string;
 }
 
 const requestUsers = new WeakMap<object, AuthUser>();
