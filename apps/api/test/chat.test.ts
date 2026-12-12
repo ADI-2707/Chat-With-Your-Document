@@ -435,4 +435,73 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
     expect(badCursor.status).toBe(400);
     expect(badCursor.body.error.code).toBe('VALIDATION');
   });
+
+  it('paginates conversation messages newest-first via limit and before cursor', async () => {
+    const app = createApp({ llmBaseUrlOverride: stubBaseUrl, llmApiKeyOverride: 'stub-key' });
+    const signup = await request(app)
+      .post('/auth/signup')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', '10.3.0.5')
+      .send({
+        firstName: 'Msg',
+        lastName: 'Tester',
+        email: `msg-page-${Date.now()}@example.test`,
+        password: 'chat-test-password-123',
+      });
+    expect(signup.status).toBe(201);
+    createdUserIds.push(signup.body.user.id as string);
+    const cookie = extractCookie(signup.headers['set-cookie']);
+
+    const conv = await request(app)
+      .post('/conversations')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send({});
+    expect(conv.status).toBe(201);
+    const convId = conv.body.id as string;
+
+    for (let i = 0; i < 3; i++) {
+      const res = await request(app)
+        .post(`/conversations/${convId}/messages`)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .send({ content: `Question ${i}` });
+      expect(res.status).toBe(200);
+    }
+
+    const latestDetail = await request(app)
+      .get(`/conversations/${convId}?limit=2`)
+      .set('Cookie', cookie);
+    expect(latestDetail.status).toBe(200);
+    expect(latestDetail.body.messages).toHaveLength(2);
+    expect(typeof latestDetail.body.nextCursor).toBe('string');
+
+    const older1 = await request(app)
+      .get(
+        `/conversations/${convId}/messages?limit=2&before=${encodeURIComponent(latestDetail.body.nextCursor as string)}`,
+      )
+      .set('Cookie', cookie);
+    expect(older1.status).toBe(200);
+    expect(older1.body.items).toHaveLength(2);
+    expect(typeof older1.body.nextCursor).toBe('string');
+
+    const older2 = await request(app)
+      .get(
+        `/conversations/${convId}/messages?limit=2&before=${encodeURIComponent(older1.body.nextCursor as string)}`,
+      )
+      .set('Cookie', cookie);
+    expect(older2.status).toBe(200);
+    expect(older2.body.items).toHaveLength(2);
+    expect(older2.body.nextCursor).toBeNull();
+
+    const fullDetail = await request(app).get(`/conversations/${convId}`).set('Cookie', cookie);
+    expect(fullDetail.status).toBe(200);
+    const expectedIds = (fullDetail.body.messages as Array<{ id: string }>).map((m) => m.id);
+    const pagedIds = [
+      ...(older2.body.items as Array<{ id: string }>).map((m) => m.id),
+      ...(older1.body.items as Array<{ id: string }>).map((m) => m.id),
+      ...(latestDetail.body.messages as Array<{ id: string }>).map((m) => m.id),
+    ];
+    expect(pagedIds).toEqual(expectedIds);
+  });
 });
