@@ -104,7 +104,7 @@ export function AppTopbar({
             <span className="text-(--color-border) lg:hidden" aria-hidden="true">
               /
             </span>
-            <span className="truncate text-[length:var(--text-small)] font-medium text-(--color-text-secondary)">
+            <span className="truncate text-[length:var(--text-h3)] font-semibold text-(--color-text)">
               {resolveRouteLabel(pathname)}
             </span>
           </div>
