@@ -4,6 +4,13 @@ All notable changes to **Lens Docs** are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and is automatically maintained by [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.1.2](https://github.com/ADI-2707/Chat-With-Your-Document/compare/v1.1.1...v1.1.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **api:** rerank raw chunk content instead of embedText header ([24798d6](https://github.com/ADI-2707/Chat-With-Your-Document/commit/24798d60add9084264264edf1dd9c69de775ea76))
+
 ## [1.1.1](https://github.com/ADI-2707/Chat-With-Your-Document/compare/v1.1.0...v1.1.1) (2026-12-12)
 
 
