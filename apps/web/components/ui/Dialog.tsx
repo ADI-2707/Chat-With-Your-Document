@@ -46,7 +46,7 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="rounded-(--radius-sm) p-1 text-(--color-text-secondary) hover:bg-(--color-surface-muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)"
+          className="rounded-(--radius-sm) p-1 text-(--color-text-secondary) transition-colors hover:bg-(--color-danger-soft) hover:text-(--color-danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
         >
           <svg
             className="h-4 w-4"

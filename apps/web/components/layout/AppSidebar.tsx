@@ -175,7 +175,7 @@ export function AppSidebar({
               type="button"
               onClick={onCloseMobile}
               aria-label="Close navigation"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) transition-colors hover:bg-(--color-surface-muted) hover:text-(--color-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:hidden cursor-pointer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) transition-colors hover:bg-(--color-danger-soft) hover:text-(--color-danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:hidden cursor-pointer"
             >
               <CloseIcon />
             </button>

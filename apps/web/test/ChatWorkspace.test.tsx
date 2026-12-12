@@ -447,6 +447,9 @@ describe('ChatWorkspace', () => {
     expect(aside).toHaveAttribute('aria-hidden', 'false');
     expect(aside.className).toContain('xl:w-(--sources-panel-width)');
     expect(aside.className).toContain('translate-x-0');
+    expect(screen.getByRole('button', { name: 'Close sources' }).className).toContain(
+      'hover:text-(--color-danger)',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Hide sources/ }));
 

@@ -66,7 +66,7 @@ export function SourcesPanel({
               type="button"
               onClick={onClose}
               aria-label="Close sources"
-              className="inline-flex h-8 items-center gap-1 rounded-(--radius-sm) px-2 text-[length:var(--text-small)] text-(--color-text-secondary) hover:bg-(--color-surface-muted) hover:text-(--color-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-(--radius-sm) px-2 text-[length:var(--text-small)] text-(--color-text-secondary) transition-colors hover:bg-(--color-danger-soft) hover:text-(--color-danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
             >
               <CloseIcon />
               <span>Close</span>
