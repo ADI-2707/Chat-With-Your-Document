@@ -121,43 +121,40 @@ export function AppSidebar({
           isCompact ? 'w-(--sidebar-width-collapsed)' : 'w-(--sidebar-width-expanded)',
         )}
       >
-        <div
-          className={cn(
-            'border-b border-(--color-border)',
-            isCompact ? 'flex flex-col items-center gap-3 px-2 py-3' : 'p-4',
-          )}
-        >
+        <div className="space-y-3 border-b border-(--color-border) p-3">
           <div
             className={cn(
-              'flex items-center',
-              isCompact ? 'justify-center' : 'justify-between gap-2',
+              'flex h-10 items-center',
+              isCompact ? 'justify-center' : 'justify-between gap-2 px-1',
             )}
           >
             {isCompact ? (
-              <Tooltip content="Expand sidebar" side="right">
-                <button
-                  type="button"
-                  onClick={onToggleCollapse}
-                  aria-label="Expand sidebar"
-                  aria-expanded={false}
-                  className="group relative inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) bg-[image:var(--gradient-vl-blue-orange)] font-[family-name:var(--font-display)] text-[length:var(--text-small)] font-bold text-white shadow-(--shadow-card) transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
-                >
-                  <span className="transition-opacity duration-(--duration-fast) group-hover:opacity-0 group-focus-visible:opacity-0">
-                    LD
-                  </span>
-                  <SidebarCollapseIcon
-                    collapsed={true}
-                    className="absolute opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100"
-                  />
-                </button>
-              </Tooltip>
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label="Expand sidebar"
+                aria-expanded={false}
+                className="group relative inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) bg-[image:var(--gradient-vl-blue-orange)] font-[family-name:var(--font-display)] text-[length:var(--text-small)] font-bold text-white shadow-(--shadow-card) transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
+              >
+                <span className="transition-opacity duration-(--duration-fast) group-hover:opacity-0 group-focus-visible:opacity-0">
+                  LD
+                </span>
+                <SidebarCollapseIcon
+                  collapsed={true}
+                  className="absolute opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100"
+                />
+              </button>
             ) : (
               <>
-                <Link href="/" className="flex flex-col" aria-label="Lens Docs home">
-                  <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h3)] font-semibold tracking-tight text-(--color-text)">
+                <Link
+                  href="/"
+                  className="flex flex-col justify-center leading-tight"
+                  aria-label="Lens Docs home"
+                >
+                  <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h3)] font-semibold tracking-tight text-(--color-text) leading-tight">
                     Lens Docs
                   </span>
-                  <span className="text-[length:var(--text-micro)] text-(--color-text-secondary)">
+                  <span className="text-[length:var(--text-micro)] text-(--color-text-secondary) leading-tight">
                     by ViralLens
                   </span>
                 </Link>
@@ -187,7 +184,7 @@ export function AppSidebar({
           <Tooltip content="New chat" side="right" disabled={!isCompact} className="w-full">
             <Button
               size="sm"
-              className={cn(isCompact ? 'mt-0 h-9 w-full px-0' : 'mt-4 w-full')}
+              className={cn('h-9 w-full', isCompact ? 'px-0' : '')}
               aria-label="New chat"
               onClick={() => {
                 onCloseMobile();
@@ -200,7 +197,7 @@ export function AppSidebar({
           </Tooltip>
         </div>
 
-        <nav className={cn('space-y-1', isCompact ? 'p-2' : 'p-3')} aria-label="Primary navigation">
+        <nav className="space-y-1 p-3" aria-label="Primary navigation">
           {navItems.map((item) => {
             const active =
               pathname === item.href || (item.href === '/chat' && pathname.startsWith('/chat/'));
@@ -217,8 +214,8 @@ export function AppSidebar({
                   href={item.href}
                   aria-label={item.label}
                   className={cn(
-                    'flex items-center rounded-(--radius-md) py-2 text-[length:var(--text-small)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
-                    isCompact ? 'w-full justify-center px-0' : 'gap-2.5 px-3',
+                    'flex h-9 w-full items-center rounded-(--radius-md) text-[length:var(--text-small)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
+                    isCompact ? 'justify-center px-0' : 'gap-2.5 px-3',
                     active
                       ? 'bg-(--color-brand-soft) text-(--color-brand-text)'
                       : 'text-(--color-text-secondary) hover:bg-(--color-surface-muted) hover:text-(--color-text)',
@@ -287,19 +284,14 @@ export function AppSidebar({
           <div className="flex-1" />
         )}
 
-        <div
-          className={cn(
-            'border-t border-(--color-border)',
-            isCompact ? 'flex flex-col items-center gap-2 p-2' : 'space-y-2 p-3',
-          )}
-        >
+        <div className="flex flex-col items-center space-y-2 border-t border-(--color-border) p-3">
           <UiLock locked={signingOut} className="w-full">
             <Tooltip content="Sign out" side="right" disabled={!isCompact} className="w-full">
               <Button
                 variant="secondary"
                 size="sm"
                 aria-label="Sign out"
-                className={cn(isCompact ? 'h-9 w-full px-0' : 'w-full')}
+                className={cn('h-9 w-full', isCompact ? 'px-0' : '')}
                 loading={signingOut}
                 onClick={onSignOut}
               >
@@ -315,12 +307,7 @@ export function AppSidebar({
             disabled={!isCompact}
             className="w-full justify-center"
           >
-            <p
-              className={cn(
-                'font-mono text-[length:var(--text-micro)] text-(--color-text-muted)',
-                isCompact ? 'text-center' : 'px-1 text-center',
-              )}
-            >
+            <p className="w-full text-center font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
               {isCompact ? `v${APP_VERSION}` : `Version ${APP_VERSION}`}
             </p>
           </Tooltip>

@@ -110,7 +110,7 @@ describe('AppShellLayout', () => {
     expect(within(sidebar).getByText(`Version ${APP_VERSION}`)).toBeInTheDocument();
   });
 
-  it('collapses via button without tooltip and expands when clicking collapsed icon with tooltip', async () => {
+  it('collapses and expands via sidebar icon without toggle tooltips and keeps centered version', async () => {
     mockConversationsList.mockResolvedValue({ items: [], nextCursor: null });
 
     renderShell();
@@ -127,16 +127,20 @@ describe('AppShellLayout', () => {
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByLabelText('Sidebar').className).toContain('--sidebar-width-collapsed');
     expect(screen.queryByRole('link', { name: 'Lens Docs home' })).not.toBeInTheDocument();
-    expect(screen.getByText(`v${APP_VERSION}`)).toBeInTheDocument();
 
-    fireEvent.mouseEnter(expandBtn.parentElement as HTMLElement);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Expand sidebar');
+    const compactVersion = screen.getByText(`v${APP_VERSION}`);
+    expect(compactVersion.className).toContain('text-center');
+
+    fireEvent.mouseEnter(expandBtn);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.click(expandBtn);
     expect(await screen.findByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
+    const expandedVersion = screen.getByText(`Version ${APP_VERSION}`);
+    expect(expandedVersion.className).toContain('text-center');
   });
 
   it('paginates sidebar chats with infinite scroll and shows Skeleton while loading next page', async () => {
