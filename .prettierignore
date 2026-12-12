@@ -11,3 +11,4 @@ apps/api/test/fixtures/out
 apps/api/src/db/migrations/meta
 models-cache
 eval/RESULTS.md
+CHANGELOG.md
