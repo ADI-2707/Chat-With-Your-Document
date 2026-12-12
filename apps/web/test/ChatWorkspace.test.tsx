@@ -433,4 +433,25 @@ describe('ChatWorkspace', () => {
     });
     scrollSpy.mockRestore();
   });
+
+  it('slides SourcesPanel open and closed smoothly on toggle', async () => {
+    const { container } = renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    const aside = container.querySelector('aside[aria-label="Cited sources"]') as HTMLElement;
+    expect(aside).toHaveAttribute('aria-hidden', 'true');
+    expect(aside.className).toContain('xl:w-0');
+    expect(aside.className).toContain('translate-x-full');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Show sources/ }));
+
+    expect(aside).toHaveAttribute('aria-hidden', 'false');
+    expect(aside.className).toContain('xl:w-(--sources-panel-width)');
+    expect(aside.className).toContain('translate-x-0');
+
+    fireEvent.click(screen.getByRole('button', { name: /Hide sources/ }));
+
+    expect(aside).toHaveAttribute('aria-hidden', 'true');
+    expect(aside.className).toContain('xl:w-0');
+    expect(aside.className).toContain('translate-x-full');
+  });
 });
