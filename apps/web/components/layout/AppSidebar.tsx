@@ -14,6 +14,7 @@ import {
   SidebarCollapseIcon,
   SignOutIcon,
 } from '@/components/ui/icons';
+import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { UiLock } from '@/components/ui/UiLock';
@@ -55,7 +56,6 @@ export function AppSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     onCloseMobile();
@@ -75,31 +75,6 @@ export function AppSidebar({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [mobileOpen, onCloseMobile]);
-
-  useEffect(() => {
-    if (!hasMore || loadingMore || loadingInitial) {
-      return;
-    }
-    const sentinel = sentinelRef.current;
-    if (!sentinel || typeof IntersectionObserver === 'undefined') {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          onLoadMore();
-        }
-      },
-      {
-        root: scrollContainerRef.current,
-        rootMargin: '80px',
-      },
-    );
-    observer.observe(sentinel);
-    return () => {
-      observer.disconnect();
-    };
-  }, [hasMore, loadingMore, loadingInitial, onLoadMore]);
 
   const isCompact = collapsed && !mobileOpen;
 
@@ -269,16 +244,20 @@ export function AppSidebar({
               </ul>
             )}
 
-            {loadingMore ? (
-              <div className="space-y-2 px-3 pt-2" data-testid="sidebar-chats-loading-more">
-                <Skeleton className="h-6 w-full" />
-                <Skeleton className="h-6 w-3/4" />
-              </div>
-            ) : null}
-
-            {hasMore ? (
-              <div ref={sentinelRef} className="h-4 w-full" data-testid="sidebar-chats-sentinel" />
-            ) : null}
+            <InfiniteScrollSentinel
+              hasMore={hasMore}
+              loading={!loadingInitial && loadingMore}
+              onLoadMore={onLoadMore}
+              rootRef={scrollContainerRef}
+              testId="sidebar-chats-sentinel"
+              loadingTestId="sidebar-chats-loading-more"
+              skeleton={
+                <div className="space-y-2 px-3 pt-2">
+                  <Skeleton className="h-6 w-full" />
+                  <Skeleton className="h-6 w-3/4" />
+                </div>
+              }
+            />
           </div>
         ) : (
           <div className="flex-1" />

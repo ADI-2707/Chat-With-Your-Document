@@ -8,6 +8,8 @@ import {
   type ErrorCode,
   type LoginInput,
   type PaginatedConversations,
+  type PaginatedDocuments,
+  type PaginatedMessages,
   type SignupInput,
   type UploadMode,
   type UploadResponse,
@@ -117,6 +119,17 @@ export const accountApi = {
 
 export const documentsApi = {
   list: () => apiFetch<DocumentListItem[]>('/documents'),
+  listPage: (params?: { cursor?: string | null; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set('limit', String(params.limit));
+    }
+    if (params?.cursor) {
+      search.set('cursor', params.cursor);
+    }
+    const qs = search.toString();
+    return apiFetch<PaginatedDocuments>(`/documents/page${qs ? `?${qs}` : ''}`);
+  },
   get: (id: string) => apiFetch<DocumentDetail>(`/documents/${id}`),
   rename: (id: string, title: string) =>
     apiFetch<DocumentDetail>(`/documents/${id}`, {
@@ -204,6 +217,20 @@ export const conversationsApi = {
     return apiFetch<PaginatedConversations>(`/conversations${qs ? `?${qs}` : ''}`);
   },
   create: () => apiFetch<{ id: string }>('/conversations', { method: 'POST', body: '{}' }),
-  get: (id: string) => apiFetch<ConversationDetail>(`/conversations/${id}`),
+  get: (id: string, params?: { limit?: number }) => {
+    const qs = params?.limit !== undefined ? `?limit=${params.limit}` : '';
+    return apiFetch<ConversationDetail>(`/conversations/${id}${qs}`);
+  },
+  listMessages: (id: string, params?: { before?: string | null; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set('limit', String(params.limit));
+    }
+    if (params?.before) {
+      search.set('before', params.before);
+    }
+    const qs = search.toString();
+    return apiFetch<PaginatedMessages>(`/conversations/${id}/messages${qs ? `?${qs}` : ''}`);
+  },
   remove: (id: string) => apiFetch<void>(`/conversations/${id}`, { method: 'DELETE' }),
 };
