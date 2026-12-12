@@ -130,8 +130,8 @@ describe('DocumentRow', () => {
     expect(onDelete).toHaveBeenCalledWith(DOC_ID);
   });
 
-  it('shows file type chip without Ready badge and omits Outline button', () => {
-    render(
+  it('shows file type chip without Ready badge, stacks cleanly on mobile, and omits Outline button', () => {
+    const { container } = render(
       <DocumentRow
         doc={makeDoc()}
         onRename={vi.fn()}
@@ -145,6 +145,7 @@ describe('DocumentRow', () => {
     expect(screen.getByText('PDF')).toBeInTheDocument();
     expect(screen.queryByText('Ready')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Outline' })).not.toBeInTheDocument();
+    expect(container.querySelector('.flex-col.sm\\:flex-row')).not.toBeNull();
   });
 
   it('locks row actions via UiLock when delete or retry is in progress', () => {

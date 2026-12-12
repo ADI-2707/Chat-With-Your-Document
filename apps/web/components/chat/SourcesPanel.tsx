@@ -1,7 +1,7 @@
 'use client';
 
 import type { CitationDto } from '@lens/shared';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { CloseIcon } from '@/components/ui/icons';
@@ -18,8 +18,14 @@ export function SourcesPanel({
   selectedMarker: number | null;
   onClose: () => void;
 }) {
+  const asideRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     if (!open) {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && asideRef.current?.contains(activeEl)) {
+        activeEl.blur();
+      }
       return;
     }
     function handleKeyDown(event: KeyboardEvent) {
@@ -44,6 +50,7 @@ export function SourcesPanel({
         )}
       />
       <aside
+        ref={asideRef}
         aria-label="Cited sources"
         aria-hidden={!open}
         inert={!open ? true : undefined}

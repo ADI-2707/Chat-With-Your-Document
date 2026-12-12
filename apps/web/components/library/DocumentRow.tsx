@@ -76,8 +76,8 @@ export function DocumentRow({
 
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0 flex-1 space-y-1.5">
           {editing ? (
             <form onSubmit={submitRename} className="flex items-center gap-2">
               <Input
@@ -145,7 +145,10 @@ export function DocumentRow({
           ) : null}
         </div>
 
-        <UiLock locked={busyDelete || busyRetry}>
+        <UiLock
+          locked={busyDelete || busyRetry}
+          className="border-t border-(--color-border)/60 pt-2.5 sm:shrink-0 sm:border-t-0 sm:pt-0"
+        >
           <div className="flex flex-wrap items-center gap-2">
             {doc.currentVersion?.status === 'ready' ? (
               <Link
