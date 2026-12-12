@@ -50,7 +50,7 @@ export async function rerankCandidates(
 
   const { tokenizer, model } = await getReranker();
   const queries = new Array<string>(candidates.length).fill(query);
-  const passages = candidates.map((c) => c.embedText);
+  const passages = candidates.map((c) => c.content);
 
   const inputs = tokenizer(queries, {
     text_pair: passages,
