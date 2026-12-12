@@ -5,6 +5,7 @@ import { Be_Vietnam_Pro } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/Toast';
 import { QueryProvider } from '@/components/QueryProvider';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -19,17 +20,25 @@ export const metadata: Metadata = {
   description: 'Chat with your documents. Grounded, cited answers you can trace.',
 };
 
+const themeInitScript = `(function(){try{var t=localStorage.getItem('lens_theme');var r=(t==='light'||t==='dark')?t:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=r;}catch(e){}})();`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${GeistSans.variable} ${GeistMono.variable} ${beVietnamPro.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body>
-        <QueryProvider>
-          {children}
-          <Toaster />
-        </QueryProvider>
+        <ThemeProvider>
+          <QueryProvider>
+            {children}
+            <Toaster />
+          </QueryProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

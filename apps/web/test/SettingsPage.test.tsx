@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsPage from '@/app/(app)/settings/page';
+import { THEME_STORAGE_KEY, ThemeProvider } from '@/components/ThemeProvider';
 import { ApiError } from '@/lib/api';
 
 const mockPush = vi.fn();
@@ -45,15 +46,19 @@ function renderSettings() {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <QueryClientProvider client={client}>
-      <SettingsPage />
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <SettingsPage />
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 
 describe('SettingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
     mockMe.mockResolvedValue({
       user: {
         id: '11111111-1111-4111-8111-111111111111',
@@ -136,5 +141,27 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
 
     expect(await screen.findByText('Current password is incorrect.')).toBeInTheDocument();
+  });
+
+  it('switches between Light, Dark, and Window themes and persists preference', async () => {
+    renderSettings();
+
+    const darkOption = screen.getByRole('radio', { name: /Dark/ });
+    const lightOption = screen.getByRole('radio', { name: /Light/ });
+    const windowOption = screen.getByRole('radio', { name: /Window/ });
+
+    fireEvent.click(darkOption);
+    expect(darkOption).toHaveAttribute('aria-checked', 'true');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    fireEvent.click(lightOption);
+    expect(lightOption).toHaveAttribute('aria-checked', 'true');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    fireEvent.click(windowOption);
+    expect(windowOption).toHaveAttribute('aria-checked', 'true');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
   });
 });

@@ -139,6 +139,35 @@
     linear-gradient(145deg, #05050a 0%, #09061a 52%, #05050a 100%);
 }
 
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #212121;
+  --color-surface: #282828;
+  --color-surface-elevated: #2f2f2f;
+  --color-surface-subtle: #242424;
+  --color-surface-muted: #333333;
+  --color-border: #383838;
+  --color-text: #ececec;
+  --color-text-secondary: #b4b4b4;
+  --color-text-muted: #8e8e8e;
+  --color-brand: #3b5bff;
+  --color-brand-hover: #5470ff;
+  --color-brand-soft: rgb(59 91 255 / 0.18);
+  --color-brand-text: #9eb0ff;
+  --color-on-brand: #ffffff;
+  --color-success: #34d399;
+  --color-success-soft: rgb(18 128 92 / 0.22);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgb(161 92 7 / 0.24);
+  --color-danger: #f87171;
+  --color-danger-soft: rgb(192 53 43 / 0.22);
+  --color-citation: rgb(59 91 255 / 0.2);
+  --color-citation-text: #c7d2fe;
+  --color-focus: #6b84ff;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 1px rgb(0 0 0 / 0.25);
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
 html {
   scroll-behavior: smooth;
 }

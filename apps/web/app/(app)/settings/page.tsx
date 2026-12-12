@@ -4,6 +4,7 @@ import { PASSWORD_MIN_LENGTH } from '@lens/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { useTheme, type ThemePreference } from '@/components/ThemeProvider';
 import { toast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -13,11 +14,23 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
 import { formatLockDuration, useLockCountdown } from '@/components/ui/useLockCountdown';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { cn } from '@/lib/cn';
 import { accountApi, ApiError, authApi } from '@/lib/api';
+
+const THEME_OPTIONS: ReadonlyArray<{
+  value: ThemePreference;
+  label: string;
+  description: string;
+}> = [
+  { value: 'light', label: 'Light', description: 'Bright neutral workspace' },
+  { value: 'dark', label: 'Dark', description: 'Soft black background' },
+  { value: 'system', label: 'Window', description: 'Match system preference' },
+];
 
 export default function SettingsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { theme, setTheme } = useTheme();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -192,6 +205,50 @@ export default function SettingsPage() {
               Sign out of all devices
             </Button>
           </UiLock>
+        </div>
+      </Card>
+
+      <Card className="space-y-4">
+        <div>
+          <h2 className="text-[length:var(--text-h3)] font-medium text-(--color-text)">
+            Appearance
+          </h2>
+          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
+            Choose how Lens Docs looks on this device.
+          </p>
+        </div>
+
+        <div role="radiogroup" aria-label="Theme" className="grid gap-2.5 sm:grid-cols-3">
+          {THEME_OPTIONS.map((option) => {
+            const active = theme === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setTheme(option.value)}
+                className={cn(
+                  'rounded-(--radius-md) border px-3.5 py-3 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
+                  active
+                    ? 'border-(--color-brand) bg-(--color-brand-soft)'
+                    : 'border-(--color-border) bg-(--color-surface-subtle) hover:bg-(--color-surface-muted)',
+                )}
+              >
+                <span
+                  className={cn(
+                    'block text-[length:var(--text-small)] font-semibold',
+                    active ? 'text-(--color-brand-text)' : 'text-(--color-text)',
+                  )}
+                >
+                  {option.label}
+                </span>
+                <span className="mt-0.5 block text-[length:var(--text-micro)] text-(--color-text-secondary)">
+                  {option.description}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </Card>
 
