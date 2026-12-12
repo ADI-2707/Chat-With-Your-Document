@@ -8,7 +8,6 @@ import { DocumentRow } from '@/components/library/DocumentRow';
 import { UploadDropzone } from '@/components/library/UploadDropzone';
 import { VersionPrompt, type VersionCandidate } from '@/components/library/VersionPrompt';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { SectionLabel } from '@/components/ui/SectionLabel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ApiError, documentsApi } from '@/lib/api';
 
@@ -102,12 +101,11 @@ export default function LibraryPage() {
   return (
     <div className="mx-auto max-w-(--container-max-library) space-y-6 px-(--gutter-mobile) py-6 sm:px-(--gutter-tablet) sm:py-8 lg:px-(--gutter-desktop)">
       <div>
-        <SectionLabel number="01" label="Library" />
-        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
+        <h1 className="text-[length:var(--text-h1)] font-semibold text-(--color-text)">
           Your documents
         </h1>
         <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
-          Files are parsed and embedded privately. Only the latest ready version answers questions.
+          Files are parsed and embedded privately. Only the latest version answers questions.
         </p>
       </div>
 

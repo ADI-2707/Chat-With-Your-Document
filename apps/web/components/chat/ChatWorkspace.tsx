@@ -12,7 +12,6 @@ import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ArrowDownIcon, SourcesIcon, SparklesIcon, UploadIcon } from '@/components/ui/icons';
-import { SectionLabel } from '@/components/ui/SectionLabel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, conversationsApi, documentsApi } from '@/lib/api';
@@ -339,18 +338,15 @@ export function ChatWorkspace({
     <div className="flex h-full min-h-0">
       <div className="relative flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-2.5 sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <SectionLabel number="02" label="Ask" />
-              {readyDocs.length > 0 ? (
-                <Badge variant="neutral" className="hidden sm:inline-flex">
-                  {scopeIds.length === 0 ? `${readyDocs.length} docs` : `${scopeIds.length} scoped`}
-                </Badge>
-              ) : null}
-            </div>
-            <h1 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <h1 className="truncate text-[length:var(--text-h3)] font-semibold text-(--color-text)">
               {convQuery.data?.conversation.title ?? 'New conversation'}
             </h1>
+            {readyDocs.length > 0 ? (
+              <Badge variant="neutral" className="hidden shrink-0 sm:inline-flex">
+                {scopeIds.length === 0 ? `${readyDocs.length} docs` : `${scopeIds.length} scoped`}
+              </Badge>
+            ) : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

@@ -21,6 +21,23 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatFileType(mimeType: string, originalName: string): string {
+  if (mimeType === 'application/pdf') {
+    return 'PDF';
+  }
+  if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    return 'DOCX';
+  }
+  if (mimeType === 'text/markdown') {
+    return 'MD';
+  }
+  if (mimeType === 'text/plain') {
+    return 'TXT';
+  }
+  const ext = originalName.split('.').pop()?.trim().toUpperCase();
+  return ext && ext.length <= 5 ? ext : 'FILE';
+}
+
 export function DocumentRow({
   doc,
   onRename,
@@ -90,7 +107,12 @@ export function DocumentRow({
                 {doc.title}
               </h2>
               {active ? (
-                <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-secondary)">
+                <span className="rounded-(--radius-sm) bg-(--color-surface-muted) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] font-medium text-(--color-text-secondary)">
+                  {formatFileType(active.mimeType, active.originalName)}
+                </span>
+              ) : null}
+              {active ? (
+                <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
                   v{active.versionNo}
                 </span>
               ) : null}

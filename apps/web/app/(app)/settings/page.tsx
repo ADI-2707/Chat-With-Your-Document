@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
-import { SectionLabel } from '@/components/ui/SectionLabel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -66,10 +65,10 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-(--gutter-mobile) py-6 sm:px-(--gutter-tablet) sm:py-8 lg:px-(--gutter-desktop)">
       <div>
-        <SectionLabel number="01" label="Account" />
-        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
-          Settings
-        </h1>
+        <h1 className="text-[length:var(--text-h1)] font-semibold text-(--color-text)">Settings</h1>
+        <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
+          Manage your profile, active sessions, and account data.
+        </p>
       </div>
 
       <Card className="space-y-4">

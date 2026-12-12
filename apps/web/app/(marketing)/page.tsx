@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { ArrowLink } from '@/components/ui/ArrowLink';
 import { Card } from '@/components/ui/Card';
-import { SectionLabel } from '@/components/ui/SectionLabel';
+import { ChatBubbleIcon, SourcesIcon, UploadIcon } from '@/components/ui/icons';
 
 export default async function LandingPage() {
   const cookieStore = await cookies();
@@ -163,7 +163,9 @@ export default async function LandingPage() {
           </h2>
           <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             <Card className="space-y-3">
-              <SectionLabel number="01" label="Upload" />
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) bg-(--color-surface-muted) text-(--color-brand-text)">
+                <UploadIcon />
+              </div>
               <h3 className="text-[length:var(--text-h3)] font-semibold text-(--color-text)">
                 PDF, Word, text &amp; tables
               </h3>
@@ -173,7 +175,9 @@ export default async function LandingPage() {
               </p>
             </Card>
             <Card className="space-y-3">
-              <SectionLabel number="02" label="Ask" />
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) bg-(--color-surface-muted) text-(--color-brand-text)">
+                <ChatBubbleIcon />
+              </div>
               <h3 className="text-[length:var(--text-h3)] font-semibold text-(--color-text)">
                 Plain-language questions
               </h3>
@@ -183,7 +187,9 @@ export default async function LandingPage() {
               </p>
             </Card>
             <Card className="space-y-3 md:col-span-2 lg:col-span-1">
-              <SectionLabel number="03" label="Verify" />
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) bg-(--color-surface-muted) text-(--color-brand-text)">
+                <SourcesIcon />
+              </div>
               <h3 className="text-[length:var(--text-h3)] font-semibold text-(--color-text)">
                 Click any citation
               </h3>
@@ -200,8 +206,10 @@ export default async function LandingPage() {
           className="border-t border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-14 sm:px-(--gutter-tablet) sm:py-20 lg:px-(--gutter-desktop)"
         >
           <div className="mx-auto max-w-(--container-max-marketing)">
-            <SectionLabel number="04" label="Security & Privacy" />
-            <h2 className="mt-2 font-[family-name:var(--font-display)] text-[length:var(--text-h1)] font-semibold text-(--color-text)">
+            <p className="text-[length:var(--text-small)] font-medium text-(--color-text-secondary)">
+              Security &amp; Privacy
+            </p>
+            <h2 className="mt-1 font-[family-name:var(--font-display)] text-[length:var(--text-h1)] font-semibold text-(--color-text)">
               Why teams trust it
             </h2>
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">

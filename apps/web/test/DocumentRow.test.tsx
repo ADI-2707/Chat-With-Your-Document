@@ -130,7 +130,7 @@ describe('DocumentRow', () => {
     expect(onDelete).toHaveBeenCalledWith(DOC_ID);
   });
 
-  it('does not render an Outline button', () => {
+  it('shows file type chip without Ready badge and omits Outline button', () => {
     render(
       <DocumentRow
         doc={makeDoc()}
@@ -142,6 +142,8 @@ describe('DocumentRow', () => {
       />,
     );
 
+    expect(screen.getByText('PDF')).toBeInTheDocument();
+    expect(screen.queryByText('Ready')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Outline' })).not.toBeInTheDocument();
   });
 

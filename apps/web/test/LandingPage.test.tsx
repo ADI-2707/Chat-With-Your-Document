@@ -32,6 +32,8 @@ describe('LandingPage', () => {
     expect(heroSection?.getAttribute('style') ?? '').toContain('--gradient-vl-hero-mesh');
     expect(heroSection?.getAttribute('style') ?? '').not.toContain('48px');
     expect(heroSection?.querySelector('svg')).not.toBeNull();
+    expect(screen.getByText('Security & Privacy')).toBeInTheDocument();
+    expect(screen.queryByText('01')).not.toBeInTheDocument();
   });
 
   it('shows Open library CTAs when lens_session cookie is present', async () => {
