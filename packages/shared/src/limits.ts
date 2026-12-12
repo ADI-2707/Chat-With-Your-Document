@@ -5,8 +5,10 @@ export const MAX_TOTAL_BYTES_PER_USER = 100 * 1024 * 1024;
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_SCOPE_DOCUMENTS = 20;
 export const MAX_TITLE_LENGTH = 120;
+export const MAX_NAME_LENGTH = 60;
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
+export const APP_VERSION = '0.0.1';
 
 export const ACCEPTED_MIME_TYPES = [
   'application/pdf',

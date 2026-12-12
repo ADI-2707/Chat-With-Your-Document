@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  MAX_NAME_LENGTH,
   MAX_QUESTION_LENGTH,
   MAX_SCOPE_DOCUMENTS,
   MAX_TITLE_LENGTH,
@@ -9,10 +10,14 @@ import {
 
 export const EmailSchema = z.string().trim().toLowerCase().email().max(254);
 
+export const NameSchema = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+
 export const PasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
 
 export const SignupInputSchema = z
   .object({
+    firstName: NameSchema,
+    lastName: NameSchema,
     email: EmailSchema,
     password: PasswordSchema,
   })
@@ -33,6 +38,8 @@ export const DeleteAccountInputSchema = z.object({
 export const UserSchema = z.object({
   id: z.string().uuid(),
   email: z.string(),
+  firstName: z.string(),
+  lastName: z.string(),
 });
 
 export const AuthResponseSchema = z.object({
