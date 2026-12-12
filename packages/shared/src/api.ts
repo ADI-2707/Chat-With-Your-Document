@@ -196,6 +196,16 @@ export const ConversationSummarySchema = z.object({
   updatedAt: z.string(),
 });
 
+export const ListConversationsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().min(1).max(512).optional(),
+});
+
+export const PaginatedConversationsSchema = z.object({
+  items: z.array(ConversationSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const ConversationDetailSchema = z.object({
   conversation: ConversationSummarySchema,
   messages: z.array(MessageSchema),
@@ -232,6 +242,8 @@ export type UnverifiedSentence = z.infer<typeof UnverifiedSentenceSchema>;
 export type ClosestPassageDto = z.infer<typeof ClosestPassageSchema>;
 export type MessageDto = z.infer<typeof MessageSchema>;
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
+export type ListConversationsQuery = z.infer<typeof ListConversationsQuerySchema>;
+export type PaginatedConversations = z.infer<typeof PaginatedConversationsSchema>;
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;

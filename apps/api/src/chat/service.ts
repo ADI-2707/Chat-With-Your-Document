@@ -4,13 +4,14 @@ import {
   type CitationDto,
   type ClosestPassageDto,
   type ConversationDetail,
-  type ConversationSummary,
   type MessageDto,
+  type PaginatedConversations,
   type SseFinalEvent,
   type SseSourceItem,
   type UnverifiedSentence,
 } from '@lens/shared';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { z } from 'zod';
 import { withUser } from '../db/client.js';
 import { citations, conversations, documents, messages } from '../db/schema.js';
 import { AppError } from '../http/errors.js';
@@ -33,20 +34,75 @@ import {
 import { rerankCandidates } from '../rag/rerank.js';
 import { buildRetrievalQuery, retrieveCandidates } from '../rag/retrieve.js';
 
-export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+const ConversationCursorSchema = z.object({
+  updatedAt: z.string().datetime(),
+  id: z.string().uuid(),
+});
+
+function encodeConversationCursor(updatedAt: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ updatedAt: updatedAt.toISOString(), id }), 'utf8').toString(
+    'base64url',
+  );
+}
+
+function decodeConversationCursor(raw: string): { updatedAt: Date; id: string } {
+  try {
+    const decoded = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as unknown;
+    const parsed = ConversationCursorSchema.safeParse(decoded);
+    if (!parsed.success) {
+      throw new AppError(400, 'VALIDATION', 'Invalid pagination cursor.');
+    }
+    return {
+      updatedAt: new Date(parsed.data.updatedAt),
+      id: parsed.data.id,
+    };
+  } catch (err) {
+    if (err instanceof AppError) {
+      throw err;
+    }
+    throw new AppError(400, 'VALIDATION', 'Invalid pagination cursor.');
+  }
+}
+
+export async function listConversations(
+  userId: string,
+  params: { limit?: number; cursor?: string } = {},
+): Promise<PaginatedConversations> {
+  const limit = params.limit ?? 20;
+  const cursor = params.cursor ? decodeConversationCursor(params.cursor) : null;
+
   return withUser(userId, async (tx) => {
+    const whereClause = cursor
+      ? and(
+          eq(conversations.userId, userId),
+          or(
+            lt(conversations.updatedAt, cursor.updatedAt),
+            and(eq(conversations.updatedAt, cursor.updatedAt), lt(conversations.id, cursor.id)),
+          ),
+        )
+      : eq(conversations.userId, userId);
+
     const rows = await tx
       .select()
       .from(conversations)
-      .where(eq(conversations.userId, userId))
-      .orderBy(desc(conversations.updatedAt));
+      .where(whereClause)
+      .orderBy(desc(conversations.updatedAt), desc(conversations.id))
+      .limit(limit + 1);
 
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    }));
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const lastRow = pageRows[pageRows.length - 1];
+
+    return {
+      items: pageRows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      nextCursor:
+        hasMore && lastRow ? encodeConversationCursor(lastRow.updatedAt, lastRow.id) : null,
+    };
   });
 }
 

@@ -1,8 +1,13 @@
-import { ERROR_MESSAGES, SendMessageSchema, type SendMessageInput } from '@lens/shared';
+import {
+  ERROR_MESSAGES,
+  ListConversationsQuerySchema,
+  SendMessageSchema,
+  type SendMessageInput,
+} from '@lens/shared';
 import { Router } from 'express';
 import { getAuthUser, requireAuth } from '../auth/requireAuth.js';
 import { askDailyLimiter, askMinuteLimiter } from '../http/rateLimits.js';
-import { parseUuidParam, validateBody } from '../http/validate.js';
+import { parseQuery, parseUuidParam, validateBody } from '../http/validate.js';
 import { logger } from '../log.js';
 import {
   assertConversationExists,
@@ -25,8 +30,9 @@ export function createConversationsRouter(options: ChatRouterOptions = {}): Rout
 
   router.get('/', async (req, res) => {
     const user = getAuthUser(req);
-    const items = await listConversations(user.id);
-    res.status(200).json(items);
+    const query = parseQuery(ListConversationsQuerySchema, req.query);
+    const result = await listConversations(user.id, query);
+    res.status(200).json(result);
   });
 
   router.post('/', async (req, res) => {
