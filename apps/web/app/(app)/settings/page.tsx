@@ -1,5 +1,6 @@
 'use client';
 
+import { PASSWORD_MIN_LENGTH } from '@lens/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -20,7 +21,12 @@ export default function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const { remainingSeconds, isLockedOut, startCooldown, clearCooldown } = useLockCountdown();
+  const passwordLock = useLockCountdown();
 
   const meQuery = useQuery({
     queryKey: ['me'],
@@ -61,6 +67,51 @@ export default function SettingsPage() {
     },
   });
 
+  const passwordMutation = useMutation({
+    mutationFn: accountApi.changePassword,
+    onSuccess: () => {
+      passwordLock.clearCooldown();
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordError(null);
+      toast.success('Password updated. Other sessions have been signed out.');
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        if (err.retryAfterSeconds !== undefined) {
+          passwordLock.startCooldown(err.retryAfterSeconds);
+          setPasswordError(null);
+        } else {
+          setPasswordError(err.message);
+        }
+      } else {
+        setPasswordError('Unable to update password.');
+      }
+    },
+  });
+
+  function handlePasswordSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (passwordLock.isLockedOut) {
+      return;
+    }
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      setPasswordError(`New password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError('New password must be different from your current password.');
+      return;
+    }
+    setPasswordError(null);
+    passwordMutation.mutate({ currentPassword, newPassword });
+  }
+
   function handleDeleteSubmit(event: FormEvent) {
     event.preventDefault();
     if (isLockedOut) {
@@ -69,6 +120,10 @@ export default function SettingsPage() {
     setDeleteError(null);
     deleteMutation.mutate({ confirmEmail });
   }
+
+  const activePasswordError = passwordLock.isLockedOut
+    ? `Too many failed attempts. Try again in ${formatLockDuration(passwordLock.remainingSeconds)}.`
+    : passwordError;
 
   const activeDeleteError = isLockedOut
     ? `Too many failed attempts. Try again in ${formatLockDuration(remainingSeconds)}.`
@@ -138,6 +193,62 @@ export default function SettingsPage() {
             </Button>
           </UiLock>
         </div>
+      </Card>
+
+      <Card className="space-y-4">
+        <div>
+          <h2 className="text-[length:var(--text-h3)] font-medium text-(--color-text)">
+            Change password
+          </h2>
+          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
+            Update your password. This signs out all other active sessions.
+          </p>
+        </div>
+
+        <UiLock locked={passwordMutation.isPending || passwordLock.isLockedOut}>
+          <form onSubmit={handlePasswordSubmit} className="space-y-3.5 max-w-md">
+            <Input
+              id="current-password"
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+            <Input
+              id="new-password"
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+              required
+            />
+            <Input
+              id="confirm-new-password"
+              label="Confirm new password"
+              type="password"
+              autoComplete="new-password"
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              error={activePasswordError ?? undefined}
+              required
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={passwordMutation.isPending}
+              disabled={passwordLock.isLockedOut}
+            >
+              {passwordLock.isLockedOut
+                ? `Locked (${formatLockDuration(passwordLock.remainingSeconds)})`
+                : 'Update password'}
+            </Button>
+          </form>
+        </UiLock>
       </Card>
 
       <Card className="space-y-3 border-(--color-danger-soft)">

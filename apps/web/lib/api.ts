@@ -1,6 +1,7 @@
 import {
   ApiErrorBodySchema,
   ERROR_MESSAGES,
+  type ChangePasswordInput,
   type ConversationDetail,
   type DeleteAccountInput,
   type DocumentDetail,
@@ -133,6 +134,8 @@ export const authApi = {
 };
 
 export const accountApi = {
+  changePassword: (input: ChangePasswordInput) =>
+    apiFetch<void>('/account/password', { method: 'POST', body: JSON.stringify(input) }),
   deleteAccount: (input: DeleteAccountInput) =>
     apiFetch<void>('/account', { method: 'DELETE', body: JSON.stringify(input) }),
 };
