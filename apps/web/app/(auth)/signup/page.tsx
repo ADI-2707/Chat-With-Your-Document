@@ -9,14 +9,22 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, authApi } from '@/lib/api';
 
 export default function SignupPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    password?: string;
+  }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -25,14 +33,26 @@ export default function SignupPage() {
     setFormError(null);
     setFieldErrors({});
 
-    const parsed = SignupInputSchema.safeParse({ email, password });
+    const parsed = SignupInputSchema.safeParse({ firstName, lastName, email, password });
     if (!parsed.success) {
-      const nextErrors: { email?: string; password?: string } = {};
+      const nextErrors: {
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+        password?: string;
+      } = {};
       for (const issue of parsed.error.issues) {
-        if (issue.path[0] === 'email') {
+        const field = issue.path[0];
+        if (field === 'firstName') {
+          nextErrors.firstName = issue.message;
+        }
+        if (field === 'lastName') {
+          nextErrors.lastName = issue.message;
+        }
+        if (field === 'email') {
           nextErrors.email = issue.message;
         }
-        if (issue.path[0] === 'password') {
+        if (field === 'password') {
           nextErrors.password = issue.message;
         }
       }
@@ -58,7 +78,7 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-(--color-bg) px-4 py-12">
+    <div className="flex min-h-dvh items-center justify-center bg-(--color-bg) px-(--gutter-mobile) py-8 sm:px-(--gutter-tablet) sm:py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="inline-flex items-baseline gap-2">
@@ -77,43 +97,73 @@ export default function SignupPage() {
           </p>
         </div>
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {formError ? (
-              <div
-                role="alert"
-                className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-              >
-                {formError}
+        <Card className="p-5 sm:p-6">
+          <UiLock locked={submitting}>
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {formError ? (
+                <div
+                  role="alert"
+                  className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
+                >
+                  {formError}
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  label="First name"
+                  name="firstName"
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="Ada"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  error={fieldErrors.firstName}
+                  required
+                />
+
+                <Input
+                  label="Last name"
+                  name="lastName"
+                  type="text"
+                  autoComplete="family-name"
+                  placeholder="Lovelace"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  error={fieldErrors.lastName}
+                  required
+                />
               </div>
-            ) : null}
 
-            <Input
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={fieldErrors.email}
-            />
+              <Input
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={fieldErrors.email}
+                required
+              />
 
-            <Input
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              hint={`Use ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters. Cannot match your email.`}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={fieldErrors.password}
-            />
+              <Input
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                hint={`Use ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters. Cannot match your email.`}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                error={fieldErrors.password}
+                required
+              />
 
-            <Button type="submit" loading={submitting} className="w-full">
-              Create account
-            </Button>
-          </form>
+              <Button type="submit" loading={submitting} className="w-full">
+                Create account
+              </Button>
+            </form>
+          </UiLock>
         </Card>
 
         <p className="text-center text-[length:var(--text-small)] text-(--color-text-secondary)">

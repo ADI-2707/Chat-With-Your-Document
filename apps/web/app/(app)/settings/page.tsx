@@ -9,6 +9,9 @@ import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
 import { SectionLabel } from '@/components/ui/SectionLabel';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { UiLock } from '@/components/ui/UiLock';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { accountApi, ApiError, authApi } from '@/lib/api';
 
 export default function SettingsPage() {
@@ -57,8 +60,11 @@ export default function SettingsPage() {
     deleteMutation.mutate({ confirmEmail });
   }
 
+  const user = meQuery.data?.user;
+  const fullName = [user?.firstName?.trim(), user?.lastName?.trim()].filter(Boolean).join(' ');
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-8">
+    <div className="mx-auto max-w-3xl space-y-6 px-(--gutter-mobile) py-6 sm:px-(--gutter-tablet) sm:py-8 lg:px-(--gutter-desktop)">
       <div>
         <SectionLabel number="01" label="Account" />
         <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
@@ -69,34 +75,58 @@ export default function SettingsPage() {
       <Card className="space-y-4">
         <div>
           <h2 className="text-[length:var(--text-h3)] font-medium text-(--color-text)">Profile</h2>
-          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Signed in as{' '}
-            <span className="font-mono text-(--color-text)">
-              {meQuery.data?.user.email ?? 'Loading...'}
-            </span>
-          </p>
+          {meQuery.isLoading ? (
+            <div className="mt-3 flex items-center gap-3">
+              <Skeleton variant="circle" className="h-11 w-11" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3.5 w-52" />
+              </div>
+            </div>
+          ) : user ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3.5">
+              <UserAvatar
+                firstName={user.firstName}
+                lastName={user.lastName}
+                email={user.email}
+                size="lg"
+              />
+              <div className="min-w-0">
+                {fullName ? (
+                  <p className="truncate text-[length:var(--text-body)] font-semibold text-(--color-text)">
+                    {fullName}
+                  </p>
+                ) : null}
+                <p className="truncate font-mono text-[length:var(--text-small)] text-(--color-text-secondary)">
+                  {user.email}
+                </p>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <div className="border-t border-(--color-border) pt-4">
-          <h3 className="text-[length:var(--text-body)] font-medium text-(--color-text)">
-            Active sessions
-          </h3>
-          <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Revoke every active session token across all browsers and devices.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-            loading={logoutAllMutation.isPending}
-            onClick={() => logoutAllMutation.mutate()}
-          >
-            Sign out of all devices
-          </Button>
+          <UiLock locked={logoutAllMutation.isPending}>
+            <h3 className="text-[length:var(--text-body)] font-medium text-(--color-text)">
+              Active sessions
+            </h3>
+            <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
+              Revoke every active session token across all browsers and devices.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              loading={logoutAllMutation.isPending}
+              onClick={() => logoutAllMutation.mutate()}
+            >
+              Sign out of all devices
+            </Button>
+          </UiLock>
         </div>
       </Card>
 
-      <Card className="border-(--color-danger-soft) space-y-3">
+      <Card className="space-y-3 border-(--color-danger-soft)">
         <h2 className="text-[length:var(--text-h3)] font-medium text-(--color-danger)">
           Delete account
         </h2>
@@ -119,32 +149,38 @@ export default function SettingsPage() {
 
       <Dialog
         open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
+        onClose={() => {
+          if (!deleteMutation.isPending) {
+            setDeleteOpen(false);
+          }
+        }}
         title="Confirm account deletion"
       >
-        <form onSubmit={handleDeleteSubmit} className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Type your account email{' '}
-            <span className="font-mono text-(--color-text)">{meQuery.data?.user.email}</span> to
-            confirm permanent deletion.
-          </p>
-          <Input
-            label="Confirm email"
-            type="email"
-            value={confirmEmail}
-            onChange={(e) => setConfirmEmail(e.target.value)}
-            error={deleteError ?? undefined}
-            required
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="danger" size="sm" loading={deleteMutation.isPending}>
-              Permanently delete
-            </Button>
-          </div>
-        </form>
+        <UiLock locked={deleteMutation.isPending} showOverlay label="Deleting account…">
+          <form onSubmit={handleDeleteSubmit} className="space-y-4">
+            <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+              Type your account email{' '}
+              <span className="font-mono text-(--color-text)">{user?.email}</span> to confirm
+              permanent deletion.
+            </p>
+            <Input
+              label="Confirm email"
+              type="email"
+              value={confirmEmail}
+              onChange={(e) => setConfirmEmail(e.target.value)}
+              error={deleteError ?? undefined}
+              required
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" size="sm" loading={deleteMutation.isPending}>
+                Permanently delete
+              </Button>
+            </div>
+          </form>
+        </UiLock>
       </Dialog>
     </div>
   );

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, authApi } from '@/lib/api';
 
 function LoginForm() {
@@ -63,7 +64,7 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-(--color-bg) px-4 py-12">
+    <div className="flex min-h-dvh items-center justify-center bg-(--color-bg) px-(--gutter-mobile) py-8 sm:px-(--gutter-tablet) sm:py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="inline-flex items-baseline gap-2">
@@ -82,42 +83,44 @@ function LoginForm() {
           </p>
         </div>
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {formError ? (
-              <div
-                role="alert"
-                className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-              >
-                {formError}
-              </div>
-            ) : null}
+        <Card className="p-5 sm:p-6">
+          <UiLock locked={submitting}>
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {formError ? (
+                <div
+                  role="alert"
+                  className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
+                >
+                  {formError}
+                </div>
+              ) : null}
 
-            <Input
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={fieldErrors.email}
-            />
+              <Input
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={fieldErrors.email}
+              />
 
-            <Input
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={fieldErrors.password}
-            />
+              <Input
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                error={fieldErrors.password}
+              />
 
-            <Button type="submit" loading={submitting} className="w-full">
-              Sign in
-            </Button>
-          </form>
+              <Button type="submit" loading={submitting} className="w-full">
+                Sign in
+              </Button>
+            </form>
+          </UiLock>
         </Card>
 
         <p className="text-center text-[length:var(--text-small)] text-(--color-text-secondary)">
