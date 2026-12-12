@@ -178,4 +178,19 @@ describe('DocumentRow', () => {
     );
     expect(mockDocumentsGet).toHaveBeenCalledWith(DOC_ID);
   });
+
+  it('locks row actions via UiLock when delete or retry is in progress', () => {
+    const { container } = render(
+      <DocumentRow
+        doc={makeDoc()}
+        onRename={vi.fn()}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+        busyDelete={true}
+        busyRetry={false}
+      />,
+    );
+
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
 });

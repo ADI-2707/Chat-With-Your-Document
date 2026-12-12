@@ -395,4 +395,41 @@ describe('ChatWorkspace', () => {
       );
     });
   });
+
+  it('uses blue-orange gradient Ask button, auto-scrolls to latest question, and locks scope during streaming', async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+    let resolveStream!: () => void;
+    mockStreamChatQuestion.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        }),
+    );
+
+    const { container } = renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    const askButton = await screen.findByRole('button', { name: 'Ask' });
+    expect(askButton.className).toContain('--gradient-vl-blue-orange');
+
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Where is the leave policy?' } });
+    fireEvent.click(askButton);
+
+    const questionEl = await screen.findByText('Where is the leave policy?');
+    const latestQuestionContainer = questionEl.closest('[data-latest-question="true"]');
+    expect(latestQuestionContainer).not.toBeNull();
+
+    await waitFor(() => {
+      expect(scrollSpy).toHaveBeenCalled();
+    });
+
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+
+    resolveStream();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument();
+    });
+    scrollSpy.mockRestore();
+  });
 });
