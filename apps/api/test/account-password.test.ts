@@ -155,4 +155,58 @@ describe('Account password change integration', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION');
   });
+
+  it('locks password changes after exceeding free failed attempts', async () => {
+    const email = `pw-lock-${randomUUID()}@example.test`;
+    const password = 'valid-strong-password';
+    const ip = '10.0.1.4';
+
+    const signupRes = await request(app)
+      .post('/auth/signup')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', ip)
+      .send({
+        firstName: 'Alan',
+        lastName: 'Turing',
+        email,
+        password,
+      });
+
+    expect(signupRes.status).toBe(201);
+    const userId = signupRes.body.user.id as string;
+    createdUserIds.push(userId);
+    for (const target of buildChangePasswordLockTargets(userId, ip)) {
+      touchedLockKeys.add(target.key);
+    }
+
+    const cookie = extractSessionCookie(signupRes.headers['set-cookie']);
+
+    for (let i = 0; i < 3; i += 1) {
+      const failRes = await request(app)
+        .post('/account/password')
+        .set('Origin', origin)
+        .set('X-Forwarded-For', ip)
+        .set('Cookie', cookie)
+        .send({
+          currentPassword: 'wrong-password-val',
+          newPassword: 'another-strong-password',
+        });
+      expect(failRes.status).toBe(400);
+      expect(failRes.body.error.code).toBe('INVALID_PASSWORD');
+    }
+
+    const lockedRes = await request(app)
+      .post('/account/password')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', ip)
+      .set('Cookie', cookie)
+      .send({
+        currentPassword: 'wrong-password-val',
+        newPassword: 'another-strong-password',
+      });
+
+    expect(lockedRes.status).toBe(429);
+    expect(lockedRes.body.error.code).toBe('RATE_LIMITED');
+    expect(lockedRes.body.error.retryAfterSeconds).toBeGreaterThan(0);
+  });
 });

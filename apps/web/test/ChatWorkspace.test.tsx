@@ -371,6 +371,8 @@ describe('ChatWorkspace', () => {
     renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
 
     const deleteTrigger = await screen.findByRole('button', { name: 'Delete chat' });
+    expect(deleteTrigger.className).toContain('hover:bg-(--color-danger-soft)');
+    expect(deleteTrigger.className).toContain('hover:text-(--color-danger)');
     fireEvent.click(deleteTrigger);
 
     const confirmBtn = await screen.findByRole('button', { name: 'Delete conversation' });
