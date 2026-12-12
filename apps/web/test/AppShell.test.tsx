@@ -34,7 +34,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 
-vi.mock('sonner', () => ({
+vi.mock('@/components/ui/Toast', () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),

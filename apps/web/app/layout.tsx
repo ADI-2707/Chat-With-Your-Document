@@ -3,7 +3,7 @@ import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
 import { Be_Vietnam_Pro } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { Toaster } from 'sonner';
+import { Toaster } from '@/components/ui/Toast';
 import { QueryProvider } from '@/components/QueryProvider';
 import './globals.css';
 
@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <QueryProvider>
           {children}
-          <Toaster position="bottom-right" richColors />
+          <Toaster />
         </QueryProvider>
       </body>
     </html>

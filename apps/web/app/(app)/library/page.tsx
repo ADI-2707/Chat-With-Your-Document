@@ -3,7 +3,7 @@
 import type { UploadMode } from '@lens/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
 import { DocumentRow } from '@/components/library/DocumentRow';
 import { UploadDropzone } from '@/components/library/UploadDropzone';
 import { VersionPrompt, type VersionCandidate } from '@/components/library/VersionPrompt';
