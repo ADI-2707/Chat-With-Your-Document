@@ -155,7 +155,7 @@ export function AppTopbar({
                       role="menuitem"
                       loading={signingOut}
                       onClick={onSignOut}
-                      className="w-full justify-start px-3 font-medium text-(--color-text-secondary) hover:text-(--color-danger)"
+                      className="w-full justify-start px-3 font-medium text-(--color-text-secondary) hover:bg-(--color-danger-soft) hover:text-(--color-danger)"
                     >
                       <SignOutIcon />
                       <span>Sign out</span>

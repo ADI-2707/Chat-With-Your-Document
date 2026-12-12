@@ -291,7 +291,10 @@ export function AppSidebar({
                 variant="secondary"
                 size="sm"
                 aria-label="Sign out"
-                className={cn('h-9 w-full', isCompact ? 'px-0' : '')}
+                className={cn(
+                  'h-9 w-full hover:border-(--color-danger)/30 hover:bg-(--color-danger-soft) hover:text-(--color-danger)',
+                  isCompact ? 'px-0' : '',
+                )}
                 loading={signingOut}
                 onClick={onSignOut}
               >

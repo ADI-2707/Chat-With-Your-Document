@@ -108,6 +108,9 @@ describe('AppShellLayout', () => {
     const sidebar = screen.getByLabelText('Sidebar');
     expect(within(sidebar).queryByText('ada@example.test')).not.toBeInTheDocument();
     expect(within(sidebar).getByText(`Version ${APP_VERSION}`)).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: 'Sign out' }).className).toContain(
+      'hover:text-(--color-danger)',
+    );
   });
 
   it('collapses and expands via sidebar icon without toggle tooltips and keeps centered version', async () => {
