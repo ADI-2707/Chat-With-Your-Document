@@ -399,6 +399,7 @@ export function ChatWorkspace({
                   size="sm"
                   disabled={isStreaming}
                   onClick={() => setDeleteOpen(true)}
+                  className="hover:bg-(--color-danger-soft) hover:text-(--color-danger)"
                 >
                   Delete chat
                 </Button>
