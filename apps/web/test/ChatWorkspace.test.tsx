@@ -410,6 +410,7 @@ describe('ChatWorkspace', () => {
 
     const askButton = await screen.findByRole('button', { name: 'Ask' });
     expect(askButton.className).toContain('--gradient-vl-blue-orange');
+    expect(screen.getByRole('link', { name: /Upload/ })).toHaveAttribute('href', '/library');
 
     const input = screen.getByRole('textbox');
     fireEvent.change(input, { target: { value: 'Where is the leave policy?' } });

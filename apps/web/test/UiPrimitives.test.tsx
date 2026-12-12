@@ -30,7 +30,10 @@ describe('UI Primitives', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.mouseEnter(btn.parentElement as HTMLElement);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Collapse sidebar');
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Collapse sidebar');
+    expect(tooltip.parentElement).toBe(document.body);
+    expect(tooltip.className).toContain('fixed');
 
     fireEvent.keyDown(btn.parentElement as HTMLElement, { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();

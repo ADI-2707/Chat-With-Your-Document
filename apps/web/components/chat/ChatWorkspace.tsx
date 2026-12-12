@@ -2,6 +2,7 @@
 
 import type { CitationDto } from '@lens/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -10,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ArrowDownIcon, SourcesIcon, SparklesIcon } from '@/components/ui/icons';
+import { ArrowDownIcon, SourcesIcon, SparklesIcon, UploadIcon } from '@/components/ui/icons';
 import { SectionLabel } from '@/components/ui/SectionLabel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
@@ -353,6 +354,14 @@ export function ChatWorkspace({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/library"
+              className="inline-flex h-9 items-center gap-1.5 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)"
+            >
+              <UploadIcon />
+              <span className="hidden sm:inline">Upload doc</span>
+              <span className="sm:hidden">Upload</span>
+            </Link>
             {conversationId ? (
               <Button
                 variant="ghost"

@@ -34,9 +34,9 @@ export interface AppSidebarProps {
 }
 
 const navItems = [
-  { href: '/library', label: 'Library', icon: LibraryIcon },
-  { href: '/chat', label: 'Chats', icon: ChatBubbleIcon },
-  { href: '/settings', label: 'Settings', icon: SettingsIcon },
+  { href: '/library', label: 'Library', tooltip: 'Library & Upload', icon: LibraryIcon },
+  { href: '/chat', label: 'Chats', tooltip: 'Chats', icon: ChatBubbleIcon },
+  { href: '/settings', label: 'Settings', tooltip: 'Settings', icon: SettingsIcon },
 ] as const;
 
 export function AppSidebar({
@@ -116,7 +116,7 @@ export function AppSidebar({
       <aside
         aria-label="Sidebar"
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-(--color-border) bg-(--color-surface) transition-[width,transform] duration-(--duration-base) ease-(--ease-out) lg:static lg:z-auto lg:translate-x-0 lg:shrink-0',
+          'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-(--color-border) bg-(--color-surface) transition-[width,transform] duration-(--duration-base) ease-(--ease-out) lg:static lg:z-30 lg:translate-x-0 lg:shrink-0',
           mobileOpen ? 'translate-x-0 shadow-(--shadow-float)' : '-translate-x-full',
           isCompact ? 'w-(--sidebar-width-collapsed)' : 'w-(--sidebar-width-expanded)',
         )}
@@ -200,7 +200,7 @@ export function AppSidebar({
             return (
               <Tooltip
                 key={item.href}
-                content={item.label}
+                content={item.tooltip}
                 side="right"
                 disabled={!isCompact}
                 className="w-full"
