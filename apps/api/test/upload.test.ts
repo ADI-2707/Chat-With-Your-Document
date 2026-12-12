@@ -32,7 +32,12 @@ describe('Document upload, validation, and job claiming', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', `10.1.0.${ipSuffix}`)
-      .send({ email, password: 'upload-test-password-123' });
+      .send({
+        firstName: 'Upload',
+        lastName: 'Tester',
+        email,
+        password: 'upload-test-password-123',
+      });
     expect(res.status).toBe(201);
     createdUserIds.push(res.body.user.id as string);
     return extractCookie(res.headers['set-cookie']);

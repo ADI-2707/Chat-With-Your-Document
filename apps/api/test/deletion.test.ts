@@ -73,7 +73,12 @@ describe('Transactional deletion and answer redaction', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.4.0.1')
-      .send({ email, password: 'deletion-password-123' });
+      .send({
+        firstName: 'Delete',
+        lastName: 'Tester',
+        email,
+        password: 'deletion-password-123',
+      });
     expect(signup.status).toBe(201);
     const userId = signup.body.user.id as string;
     createdUserIds.push(userId);

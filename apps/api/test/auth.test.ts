@@ -46,6 +46,22 @@ describe('Auth endpoints integration', () => {
     expect(res.body.error.code).toBe('BAD_ORIGIN');
   });
 
+  it('rejects missing or blank firstName/lastName on signup', async () => {
+    const res = await request(app)
+      .post('/auth/signup')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', '10.0.0.10')
+      .send({
+        firstName: '   ',
+        lastName: 'Lovelace',
+        email: `invalid-name-${randomUUID()}@example.test`,
+        password: 'correct horse battery staple',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION');
+  });
+
   it('signs up, sets HttpOnly SameSite=Lax cookie, verifies /me, and rejects duplicates', async () => {
     const email = `auth-${randomUUID()}@example.test`;
     const password = 'correct horse battery staple';
@@ -54,10 +70,12 @@ describe('Auth endpoints integration', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.0.0.1')
-      .send({ email, password });
+      .send({ firstName: 'Ada', lastName: 'Lovelace', email, password });
 
     expect(signupRes.status).toBe(201);
     expect(signupRes.body.user.email).toBe(email);
+    expect(signupRes.body.user.firstName).toBe('Ada');
+    expect(signupRes.body.user.lastName).toBe('Lovelace');
     createdUserIds.push(signupRes.body.user.id as string);
 
     const rawSetCookie = signupRes.headers['set-cookie'];
@@ -71,12 +89,14 @@ describe('Auth endpoints integration', () => {
     const meRes = await request(app).get('/auth/me').set('Cookie', cookiePair);
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.id).toBe(signupRes.body.user.id);
+    expect(meRes.body.user.firstName).toBe('Ada');
+    expect(meRes.body.user.lastName).toBe('Lovelace');
 
     const dupRes = await request(app)
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.0.0.2')
-      .send({ email, password });
+      .send({ firstName: 'Ada', lastName: 'Lovelace', email, password });
 
     expect(dupRes.status).toBe(409);
     expect(dupRes.body.error.code).toBe('SIGNUP_FAILED');
@@ -90,7 +110,7 @@ describe('Auth endpoints integration', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.0.0.3')
-      .send({ email, password });
+      .send({ firstName: 'Grace', lastName: 'Hopper', email, password });
 
     expect(signupRes.status).toBe(201);
     createdUserIds.push(signupRes.body.user.id as string);
@@ -135,7 +155,7 @@ describe('Auth endpoints integration', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.0.0.4')
-      .send({ email, password });
+      .send({ firstName: 'Alan', lastName: 'Turing', email, password });
 
     expect(signupRes.status).toBe(201);
     const userId = signupRes.body.user.id as string;
@@ -149,6 +169,8 @@ describe('Auth endpoints integration', () => {
       .set('X-Forwarded-For', '10.0.0.5')
       .send({ email, password });
     expect(login2.status).toBe(200);
+    expect(login2.body.user.firstName).toBe('Alan');
+    expect(login2.body.user.lastName).toBe('Turing');
     const cookie2 = extractSessionCookie(login2.headers['set-cookie']).split(';')[0] ?? '';
 
     const logout1 = await request(app)

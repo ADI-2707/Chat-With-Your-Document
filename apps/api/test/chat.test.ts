@@ -104,6 +104,8 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.3.0.1')
       .send({
+        firstName: 'Chat',
+        lastName: 'Tester',
         email: `chat-${Date.now()}@example.test`,
         password: 'chat-test-password-123',
       });
@@ -264,6 +266,8 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.3.0.2')
       .send({
+        firstName: 'Empty',
+        lastName: 'Tester',
         email: `empty-summary-${Date.now()}@example.test`,
         password: 'chat-test-password-123',
       });
@@ -301,6 +305,8 @@ describe('SSE chat endpoints and stub LLM orchestration', () => {
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.3.0.3')
       .send({
+        firstName: 'Multi',
+        lastName: 'Tester',
         email: `multi-summary-${Date.now()}@example.test`,
         password: 'chat-test-password-123',
       });

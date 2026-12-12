@@ -40,7 +40,12 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.5.0.1')
-      .send({ email: `iso-a-${Date.now()}@example.test`, password: 'isolation-password-123' });
+      .send({
+        firstName: 'Iso',
+        lastName: 'Alpha',
+        email: `iso-a-${Date.now()}@example.test`,
+        password: 'isolation-password-123',
+      });
     expect(signupA.status).toBe(201);
     const userA = signupA.body.user.id as string;
     createdUserIds.push(userA);
@@ -50,7 +55,12 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.5.0.2')
-      .send({ email: `iso-b-${Date.now()}@example.test`, password: 'isolation-password-123' });
+      .send({
+        firstName: 'Iso',
+        lastName: 'Beta',
+        email: `iso-b-${Date.now()}@example.test`,
+        password: 'isolation-password-123',
+      });
     expect(signupB.status).toBe(201);
     const userB = signupB.body.user.id as string;
     createdUserIds.push(userB);
