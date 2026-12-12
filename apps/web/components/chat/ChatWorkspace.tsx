@@ -5,11 +5,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ArrowDownIcon, SourcesIcon, SparklesIcon } from '@/components/ui/icons';
 import { SectionLabel } from '@/components/ui/SectionLabel';
-import { Skeleton } from '@/components/ui/Spinner';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, conversationsApi, documentsApi } from '@/lib/api';
 import { streamChatQuestion } from '@/lib/sse';
 import { Composer } from './Composer';
@@ -36,15 +40,28 @@ export function ChatWorkspace({
   const [statusStage, setStatusStage] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
 
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [activeCitations, setActiveCitations] = useState<CitationDto[]>([]);
   const [selectedMarker, setSelectedMarker] = useState<number | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingConversation, setDeletingConversation] = useState(false);
+  const [showJumpButton, setShowJumpButton] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const autoSubmittedRef = useRef(false);
   const hydratedScopeForConvRef = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const latestQuestionRef = useRef<HTMLDivElement>(null);
+  const bottomAnchorRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
+  const shouldScrollToQuestionRef = useRef(false);
+  const lastScrolledQuestionIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+      setPanelOpen(true);
+    }
+  }, []);
 
   const docsQuery = useQuery({
     queryKey: ['documents'],
@@ -136,6 +153,35 @@ export function ChatWorkspace({
     .map((item) => `What does "${item.text}" say?`);
   const suggestedPrompts = [summaryPrompt, ...outlineSuggestions];
 
+  const latestUserMessageId = (() => {
+    for (let i = localMessages.length - 1; i >= 0; i--) {
+      const msg = localMessages[i];
+      if (msg?.role === 'user') {
+        return msg.id;
+      }
+    }
+    return null;
+  })();
+
+  useEffect(() => {
+    if (
+      shouldScrollToQuestionRef.current &&
+      latestUserMessageId &&
+      latestUserMessageId !== lastScrolledQuestionIdRef.current &&
+      latestQuestionRef.current
+    ) {
+      shouldScrollToQuestionRef.current = false;
+      lastScrolledQuestionIdRef.current = latestUserMessageId;
+      latestQuestionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [latestUserMessageId, localMessages.length]);
+
+  useEffect(() => {
+    if (isStreaming && isNearBottomRef.current && bottomAnchorRef.current) {
+      bottomAnchorRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [streamingContent, statusStage, isStreaming]);
+
   useEffect(() => {
     if (
       autoSubmittedRef.current ||
@@ -152,6 +198,18 @@ export function ChatWorkspace({
     void submitQuestion(initialPrompt, targetScope);
   }, [conversationId, initialDocId, initialPrompt, readyDocs, isStreaming, scopeIds]);
 
+  function handleMessagesScroll() {
+    const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    const nearBottom = distanceFromBottom < 120;
+    isNearBottomRef.current = nearBottom;
+    setShowJumpButton(!nearBottom && localMessages.length > 0);
+  }
+
   async function submitQuestion(textOverride?: string, scopeOverride?: string[]) {
     const promptText = (textOverride ?? question).trim();
     if (!promptText || isStreaming) {
@@ -164,6 +222,8 @@ export function ChatWorkspace({
     setStreamingContent('');
     setStreamingCitations([]);
     setStatusStage('searching');
+    isNearBottomRef.current = true;
+    setShowJumpButton(false);
 
     let targetConversationId = conversationId;
     try {
@@ -181,6 +241,7 @@ export function ChatWorkspace({
         citations: [],
         createdAt: new Date().toISOString(),
       };
+      shouldScrollToQuestionRef.current = true;
       setLocalMessages((prev) => [...prev, optimisticUserMsg]);
 
       const controller = new AbortController();
@@ -274,16 +335,24 @@ export function ChatWorkspace({
   }
 
   return (
-    <div className="flex h-screen">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-(--color-border) bg-(--color-surface) px-6 py-3">
-          <div className="min-w-0">
-            <SectionLabel number="02" label="Ask" />
+    <div className="flex h-full min-h-0">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-2.5 sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <SectionLabel number="02" label="Ask" />
+              {readyDocs.length > 0 ? (
+                <Badge variant="neutral" className="hidden sm:inline-flex">
+                  {scopeIds.length === 0 ? `${readyDocs.length} docs` : `${scopeIds.length} scoped`}
+                </Badge>
+              ) : null}
+            </div>
             <h1 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
               {convQuery.data?.conversation.title ?? 'New conversation'}
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex shrink-0 items-center gap-2">
             {conversationId ? (
               <Button
                 variant="ghost"
@@ -295,17 +364,32 @@ export function ChatWorkspace({
               </Button>
             ) : null}
             <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
-              {panelOpen ? 'Hide sources' : 'Show sources'}
+              <SourcesIcon className="hidden sm:inline" />
+              <span>{panelOpen ? 'Hide sources' : 'Show sources'}</span>
+              {activeCitations.length > 0 ? (
+                <span className="rounded-full bg-(--color-brand-soft) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-(--color-brand-text)">
+                  {activeCitations.length}
+                </span>
+              ) : null}
             </Button>
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto max-w-[760px] space-y-6">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleMessagesScroll}
+          className="relative min-h-0 flex-1 overflow-y-auto px-(--gutter-mobile) py-5 sm:px-(--gutter-tablet) sm:py-6 lg:px-(--gutter-desktop)"
+        >
+          <div className="mx-auto max-w-(--container-max-chat) space-y-6">
             {docsQuery.isLoading || (conversationId && convQuery.isLoading) ? (
               <div className="space-y-4">
-                <Skeleton className="h-16 w-3/4" />
-                <Skeleton className="h-28 w-full" />
+                <div className="flex justify-end">
+                  <Skeleton className="h-12 w-2/3 sm:w-1/2" />
+                </div>
+                <Card className="space-y-3 p-5">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton lines={4} />
+                </Card>
               </div>
             ) : localMessages.length === 0 && streamingContent === null ? (
               readyDocs.length === 0 ? (
@@ -328,29 +412,37 @@ export function ChatWorkspace({
                   ctaHref="/library"
                 />
               ) : (
-                <div className="space-y-4 py-8">
-                  <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
-                    Ask anything in your documents
-                  </h2>
-                  <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-                    Every answer includes clickable source citations, or refuses if the evidence is
-                    missing.
-                  </p>
+                <Card className="space-y-4 p-5 sm:p-7">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-(--radius-md) bg-[image:var(--gradient-vl-blue-orange)] text-white shadow-(--shadow-card)">
+                    <SparklesIcon className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
+                      Ask anything in your documents
+                    </h2>
+                    <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+                      Every answer includes clickable source citations, or refuses if the evidence
+                      is missing.
+                    </p>
+                  </div>
                   {suggestedPrompts.length > 0 ? (
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      {suggestedPrompts.map((prompt) => (
-                        <Button
-                          key={prompt}
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void submitQuestion(prompt)}
-                        >
-                          {prompt}
-                        </Button>
-                      ))}
-                    </div>
+                    <UiLock locked={isStreaming}>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {suggestedPrompts.map((prompt) => (
+                          <Button
+                            key={prompt}
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void submitQuestion(prompt)}
+                            className="h-auto min-h-9 py-1.5 text-left"
+                          >
+                            {prompt}
+                          </Button>
+                        ))}
+                      </div>
+                    </UiLock>
                   ) : null}
-                </div>
+                </Card>
               )
             ) : (
               <MessageList
@@ -359,6 +451,7 @@ export function ChatWorkspace({
                 streamingCitations={streamingCitations}
                 statusStage={statusStage}
                 selectedMarker={selectedMarker}
+                latestQuestionRef={latestQuestionRef}
                 onSelectCitation={(cits, marker) => {
                   setActiveCitations(cits);
                   setSelectedMarker(marker);
@@ -366,14 +459,30 @@ export function ChatWorkspace({
                 }}
               />
             )}
+            <div ref={bottomAnchorRef} className="h-1" />
           </div>
+
+          {showJumpButton ? (
+            <div className="sticky bottom-3 flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => bottomAnchorRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className="rounded-(--radius-pill) shadow-(--shadow-float)"
+              >
+                <ArrowDownIcon />
+                <span>Jump to latest</span>
+              </Button>
+            </div>
+          ) : null}
         </div>
 
-        <div className="border-t border-(--color-border) bg-(--color-bg) px-6 py-4">
-          <div className="mx-auto max-w-[760px] space-y-2.5">
+        <div className="border-t border-(--color-border) bg-(--color-bg) px-(--gutter-mobile) py-3 sm:px-(--gutter-tablet) sm:py-4 lg:px-(--gutter-desktop)">
+          <div className="mx-auto max-w-(--container-max-chat) space-y-2.5">
             <DocScopePicker
               documents={docsQuery.data ?? []}
               selectedIds={scopeIds}
+              locked={isStreaming}
               onChange={setScopeIds}
             />
             <Composer
@@ -397,28 +506,34 @@ export function ChatWorkspace({
 
       <Dialog
         open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
+        onClose={() => {
+          if (!deletingConversation) {
+            setDeleteOpen(false);
+          }
+        }}
         title="Delete conversation permanently?"
       >
-        <div className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Deleting this conversation permanently removes all messages and citations in it. Your
-            uploaded documents stay in your library.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              loading={deletingConversation}
-              onClick={() => void handleDeleteConversation()}
-            >
-              Delete conversation
-            </Button>
+        <UiLock locked={deletingConversation} showOverlay label="Deleting conversation…">
+          <div className="space-y-4">
+            <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+              Deleting this conversation permanently removes all messages and citations in it. Your
+              uploaded documents stay in your library.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={deletingConversation}
+                onClick={() => void handleDeleteConversation()}
+              >
+                Delete conversation
+              </Button>
+            </div>
           </div>
-        </div>
+        </UiLock>
       </Dialog>
     </div>
   );
