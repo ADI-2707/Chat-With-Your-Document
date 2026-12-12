@@ -102,21 +102,25 @@ export function DocumentRow({
               </Button>
             </form>
           ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="min-w-0 truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
                 {doc.title}
               </h2>
               {active ? (
-                <span className="rounded-(--radius-sm) bg-(--color-surface-muted) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] font-medium text-(--color-text-secondary)">
+                <span className="shrink-0 rounded-(--radius-sm) bg-(--color-surface-muted) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] font-medium text-(--color-text-secondary)">
                   {formatFileType(active.mimeType, active.originalName)}
                 </span>
               ) : null}
               {active ? (
-                <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
+                <span className="shrink-0 font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
                   v{active.versionNo}
                 </span>
               ) : null}
-              {active ? <StatusBadge status={active.status} /> : null}
+              {active ? (
+                <span className="shrink-0">
+                  <StatusBadge status={active.status} />
+                </span>
+              ) : null}
             </div>
           )}
 

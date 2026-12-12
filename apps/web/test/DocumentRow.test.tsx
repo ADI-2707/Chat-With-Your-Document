@@ -142,7 +142,12 @@ describe('DocumentRow', () => {
       />,
     );
 
-    expect(screen.getByText('PDF')).toBeInTheDocument();
+    const typeChip = screen.getByText('PDF');
+    const versionText = screen.getByText('v1');
+    expect(typeChip).toBeInTheDocument();
+    expect(typeChip.className).toContain('shrink-0');
+    expect(versionText.className).toContain('shrink-0');
+    expect(typeChip.parentElement?.className).not.toContain('flex-wrap');
     expect(screen.queryByText('Ready')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Outline' })).not.toBeInTheDocument();
     expect(container.querySelector('.flex-col.sm\\:flex-row')).not.toBeNull();
