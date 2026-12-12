@@ -153,8 +153,8 @@ describe('DocumentRow', () => {
     expect(container.querySelector('.flex-col.sm\\:flex-row')).not.toBeNull();
   });
 
-  it('locks row actions via UiLock when delete or retry is in progress', () => {
-    const { container } = render(
+  it('locks row actions via UiLock when delete, retry, or rename is in progress', () => {
+    const { container, rerender } = render(
       <DocumentRow
         doc={makeDoc()}
         onRename={vi.fn()}
@@ -162,6 +162,20 @@ describe('DocumentRow', () => {
         onDelete={vi.fn()}
         busyDelete={true}
         busyRetry={false}
+      />,
+    );
+
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    rerender(
+      <DocumentRow
+        doc={makeDoc()}
+        onRename={vi.fn()}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+        busyDelete={false}
+        busyRetry={false}
+        busyRename={true}
       />,
     );
 

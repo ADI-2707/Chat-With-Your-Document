@@ -1,6 +1,6 @@
-import type { DocumentDetail, DocumentListItem } from '@lens/shared';
+import type { DocumentDetail, DocumentListItem, PaginatedMessages } from '@lens/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatWorkspace } from '@/components/chat/ChatWorkspace';
 
@@ -15,8 +15,30 @@ const mockDocumentsList = vi.fn<() => Promise<DocumentListItem[]>>();
 const mockDocumentsGet = vi.fn<(id: string) => Promise<DocumentDetail>>();
 const mockConversationsCreate = vi.fn<() => Promise<{ id: string }>>();
 const mockConversationsGet = vi.fn();
+const mockConversationsListMessages =
+  vi.fn<
+    (id: string, params?: { before?: string | null; limit?: number }) => Promise<PaginatedMessages>
+  >();
 const mockConversationsRemove = vi.fn<(id: string) => Promise<void>>();
 const mockStreamChatQuestion = vi.fn();
+
+let chatIntersectionCallback: IntersectionObserverCallback | null = null;
+
+class ChatMockIntersectionObserver implements IntersectionObserver {
+  readonly root: Element | Document | null = null;
+  readonly rootMargin: string = '';
+  readonly scrollMargin: string = '';
+  readonly thresholds: ReadonlyArray<number> = [];
+
+  constructor(callback: IntersectionObserverCallback) {
+    chatIntersectionCallback = callback;
+  }
+
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  takeRecords = vi.fn(() => []);
+}
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -33,6 +55,8 @@ vi.mock('@/lib/api', async () => {
     conversationsApi: {
       create: () => mockConversationsCreate(),
       get: (id: string) => mockConversationsGet(id),
+      listMessages: (id: string, params?: { before?: string | null; limit?: number }) =>
+        mockConversationsListMessages(id, params),
       remove: (id: string) => mockConversationsRemove(id),
     },
   };
@@ -82,6 +106,8 @@ function renderWithQuery(ui: React.ReactNode) {
 describe('ChatWorkspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    chatIntersectionCallback = null;
+    vi.stubGlobal('IntersectionObserver', ChatMockIntersectionObserver);
     mockDocumentsList.mockResolvedValue([sampleDoc]);
     mockDocumentsGet.mockResolvedValue(sampleDetail);
     mockConversationsCreate.mockResolvedValue({ id: CONV_ID });
@@ -457,5 +483,75 @@ describe('ChatWorkspace', () => {
     expect(aside.className).toContain('xl:w-0');
     expect(aside.className).toContain('translate-x-full');
     expect(aside.contains(document.activeElement)).toBe(false);
+  });
+
+  it('loads older messages via infinite scroll sentinel with Skeleton placeholder', async () => {
+    let resolveOlder!: (val: PaginatedMessages) => void;
+    mockConversationsGet.mockResolvedValue({
+      conversation: {
+        id: CONV_ID,
+        title: 'Long chat',
+        createdAt: '2026-12-11T10:00:00.000Z',
+        updatedAt: '2026-12-11T10:00:00.000Z',
+      },
+      messages: [
+        {
+          id: MSG_ID,
+          role: 'user',
+          kind: null,
+          content: 'Latest question',
+          scopeDocumentIds: null,
+          citations: [],
+          createdAt: '2026-12-11T10:05:00.000Z',
+        },
+      ],
+      nextCursor: 'older-cursor-1',
+    });
+    mockConversationsListMessages.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+    );
+
+    renderWithQuery(<ChatWorkspace conversationId={CONV_ID} />);
+
+    expect(await screen.findByText('Latest question')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-older-messages-sentinel')).toBeInTheDocument();
+
+    act(() => {
+      chatIntersectionCallback?.(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    });
+
+    await waitFor(() => {
+      expect(mockConversationsListMessages).toHaveBeenCalledWith(CONV_ID, {
+        limit: 30,
+        before: 'older-cursor-1',
+      });
+    });
+    expect(screen.getByTestId('chat-older-messages-loading')).toBeInTheDocument();
+
+    act(() => {
+      resolveOlder({
+        items: [
+          {
+            id: '88888888-8888-4888-8888-888888888888',
+            role: 'user',
+            kind: null,
+            content: 'Earlier question',
+            scopeDocumentIds: null,
+            citations: [],
+            createdAt: '2026-12-11T10:01:00.000Z',
+          },
+        ],
+        nextCursor: null,
+      });
+    });
+
+    expect(await screen.findByText('Earlier question')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-older-messages-sentinel')).not.toBeInTheDocument();
   });
 });
