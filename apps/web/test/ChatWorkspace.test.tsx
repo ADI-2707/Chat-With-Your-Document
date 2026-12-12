@@ -163,7 +163,10 @@ describe('ChatWorkspace', () => {
 
     const summarizeChip = await screen.findByRole('button', { name: 'Summarize this document' });
     expect(
-      await screen.findByRole('button', { name: 'What does "The problem" say?' }),
+      await screen.findByRole('button', { name: 'What are the key takeaways?' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'List important dates, numbers, or deadlines' }),
     ).toBeInTheDocument();
 
     fireEvent.click(summarizeChip);

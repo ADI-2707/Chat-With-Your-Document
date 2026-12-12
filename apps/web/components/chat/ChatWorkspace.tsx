@@ -78,13 +78,6 @@ export function ChatWorkspace({
     enabled: Boolean(conversationId),
   });
 
-  const newestReadyDoc = (docsQuery.data ?? []).find((d) => d.currentVersion?.status === 'ready');
-  const newestDetailQuery = useQuery({
-    queryKey: ['document', newestReadyDoc?.id],
-    queryFn: () => documentsApi.get(newestReadyDoc?.id as string),
-    enabled: Boolean(newestReadyDoc?.id) && !conversationId,
-  });
-
   useEffect(() => {
     if (convQuery.data?.messages) {
       if (conversationId && hydratedCursorForConvRef.current !== conversationId) {
@@ -150,19 +143,18 @@ export function ChatWorkspace({
   }, [conversationId, initialDocId, convQuery.data, docsQuery.data]);
 
   const readyDocs = (docsQuery.data ?? []).filter((d) => d.currentVersion?.status === 'ready');
-  const outlineItems = newestDetailQuery.data?.outline ?? [];
-  const preferredOutline = outlineItems.filter((item) => item.level === 2);
-  const starterItems = (preferredOutline.length > 0 ? preferredOutline : outlineItems).filter(
-    (item) => item.text.trim().length > 3,
-  );
-  const summaryPrompt =
-    readyDocs.length === 1 || scopeIds.length === 1
-      ? 'Summarize this document'
-      : 'Summarize my documents';
-  const outlineSuggestions = starterItems
-    .slice(0, 3)
-    .map((item) => `What does "${item.text}" say?`);
-  const suggestedPrompts = [summaryPrompt, ...outlineSuggestions];
+  const isSingleDocScope = readyDocs.length === 1 || scopeIds.length === 1;
+  const suggestedPrompts = isSingleDocScope
+    ? [
+        'Summarize this document',
+        'What are the key takeaways?',
+        'List important dates, numbers, or deadlines',
+      ]
+    : [
+        'Summarize my documents',
+        'What are the key takeaways?',
+        'Compare the main points across documents',
+      ];
 
   const latestUserMessageId = (() => {
     for (let i = localMessages.length - 1; i >= 0; i--) {
