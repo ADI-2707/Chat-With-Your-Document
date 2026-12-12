@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  ERROR_MESSAGES,
-  type DocumentListItem,
-  type ErrorCode,
-  type OutlineItem,
-} from '@lens/shared';
+import { ERROR_MESSAGES, type DocumentListItem, type ErrorCode } from '@lens/shared';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/Badge';
@@ -13,9 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
-import { documentsApi } from '@/lib/api';
 import { StatusBadge } from './StatusBadge';
 
 function formatBytes(bytes: number): string {
@@ -46,38 +39,9 @@ export function DocumentRow({
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(doc.title);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [outlineOpen, setOutlineOpen] = useState(false);
-  const [outlineLoading, setOutlineLoading] = useState(false);
-  const [outlineError, setOutlineError] = useState(false);
-  const [outlineState, setOutlineState] = useState<{
-    versionId: string;
-    items: OutlineItem[];
-  } | null>(null);
 
   const active = doc.processingVersion ?? doc.currentVersion;
   const warnings = doc.currentVersion?.warnings ?? [];
-  const currentVersionId = doc.currentVersion?.id ?? null;
-
-  async function toggleOutline() {
-    if (outlineOpen) {
-      setOutlineOpen(false);
-      return;
-    }
-    setOutlineOpen(true);
-    if (!currentVersionId || outlineState?.versionId === currentVersionId) {
-      return;
-    }
-    setOutlineLoading(true);
-    setOutlineError(false);
-    try {
-      const detail = await documentsApi.get(doc.id);
-      setOutlineState({ versionId: currentVersionId, items: detail.outline });
-    } catch {
-      setOutlineError(true);
-    } finally {
-      setOutlineLoading(false);
-    }
-  }
 
   function submitRename(event: FormEvent) {
     event.preventDefault();
@@ -162,17 +126,12 @@ export function DocumentRow({
         <UiLock locked={busyDelete || busyRetry}>
           <div className="flex flex-wrap items-center gap-2">
             {doc.currentVersion?.status === 'ready' ? (
-              <>
-                <Button variant="ghost" size="sm" onClick={() => void toggleOutline()}>
-                  {outlineOpen ? 'Hide outline' : 'Outline'}
-                </Button>
-                <Link
-                  href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
-                  className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
-                >
-                  Summarize
-                </Link>
-              </>
+              <Link
+                href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
+                className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+              >
+                Summarize
+              </Link>
             ) : null}
             {active?.status === 'failed' ? (
               <Button
@@ -221,43 +180,6 @@ export function DocumentRow({
                 : (warn.message ?? warn.code)}
             </Badge>
           ))}
-        </div>
-      ) : null}
-
-      {outlineOpen && doc.currentVersion?.status === 'ready' ? (
-        <div className="rounded-(--radius-md) border border-(--color-border) bg-(--color-surface-subtle) px-3 py-2.5 text-[length:var(--text-small)]">
-          {outlineLoading ? (
-            <Skeleton lines={3} />
-          ) : outlineError ? (
-            <p className="text-(--color-danger)">Unable to load document outline.</p>
-          ) : (outlineState?.items ?? []).length === 0 ? (
-            <p className="text-(--color-text-secondary)">
-              No section headings detected in this document.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {(outlineState?.items ?? []).map((item, idx) => (
-                <li
-                  key={`${item.level}-${item.text}-${idx}`}
-                  className={item.level >= 2 ? 'pl-4' : ''}
-                >
-                  <Link
-                    href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent(
-                      `What does "${item.text}" say?`,
-                    )}`}
-                    className="inline-flex items-center gap-2 text-(--color-brand-text) hover:underline"
-                  >
-                    <span>{item.text}</span>
-                    {item.page !== undefined ? (
-                      <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
-                        p.{item.page}
-                      </span>
-                    ) : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       ) : null}
 

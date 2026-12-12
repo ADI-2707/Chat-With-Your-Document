@@ -1,20 +1,7 @@
-import type { DocumentDetail, DocumentListItem } from '@lens/shared';
+import type { DocumentListItem } from '@lens/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentRow } from '@/components/library/DocumentRow';
-
-const mockDocumentsGet = vi.fn<(id: string) => Promise<DocumentDetail>>();
-
-vi.mock('@/lib/api', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
-  return {
-    ...actual,
-    documentsApi: {
-      ...actual.documentsApi,
-      get: (id: string) => mockDocumentsGet(id),
-    },
-  };
-});
 
 const DOC_ID = '11111111-1111-4111-8111-111111111111';
 const VER_ID = '22222222-2222-4222-8222-222222222222';
@@ -143,24 +130,10 @@ describe('DocumentRow', () => {
     expect(onDelete).toHaveBeenCalledWith(DOC_ID);
   });
 
-  it('loads and displays document outline sections with chat prompt links', async () => {
-    const doc = makeDoc();
-    mockDocumentsGet.mockResolvedValue({
-      id: DOC_ID,
-      title: doc.title,
-      currentVersionId: VER_ID,
-      outline: [
-        { level: 1, text: 'Access Controls', page: 2 },
-        { level: 2, text: 'Password Policy', page: 3 },
-      ],
-      versions: doc.currentVersion ? [doc.currentVersion] : [],
-      createdAt: '2026-12-11T09:59:00.000Z',
-      updatedAt: '2026-12-11T10:00:00.000Z',
-    });
-
+  it('does not render an Outline button', () => {
     render(
       <DocumentRow
-        doc={doc}
+        doc={makeDoc()}
         onRename={vi.fn()}
         onRetry={vi.fn()}
         onDelete={vi.fn()}
@@ -169,14 +142,7 @@ describe('DocumentRow', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Outline' }));
-
-    const sectionLink = await screen.findByRole('link', { name: /Password Policy/ });
-    expect(sectionLink).toHaveAttribute(
-      'href',
-      `/chat?docId=${DOC_ID}&prompt=${encodeURIComponent('What does "Password Policy" say?')}`,
-    );
-    expect(mockDocumentsGet).toHaveBeenCalledWith(DOC_ID);
+    expect(screen.queryByRole('button', { name: 'Outline' })).not.toBeInTheDocument();
   });
 
   it('locks row actions via UiLock when delete or retry is in progress', () => {
