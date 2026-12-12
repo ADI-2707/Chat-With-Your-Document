@@ -165,7 +165,8 @@ export async function recordLockFailures(targets: LockTarget[]): Promise<number 
 
   try {
     await client.query('BEGIN');
-    const nowMs = Date.now();
+    const now = new Date();
+    const nowMs = now.getTime();
 
     for (const target of orderedTargets) {
       const result = await client.query<UpsertLockRow>(
@@ -176,38 +177,38 @@ export async function recordLockFailures(targets: LockTarget[]): Promise<number 
           $2,
           1,
           CASE
-            WHEN 1 > $3 THEN now() + (($5::int[])[1] * interval '1 second')
+            WHEN 1 > $3 THEN $6::timestamptz + (($5::int[])[1] * interval '1 second')
             ELSE NULL
           END,
-          now(),
+          $6::timestamptz,
           GREATEST(
-            now() + ($4 * interval '1 second'),
+            $6::timestamptz + ($4 * interval '1 second'),
             CASE
-              WHEN 1 > $3 THEN now() + (($5::int[])[1] * interval '1 second')
-              ELSE now()
+              WHEN 1 > $3 THEN $6::timestamptz + (($5::int[])[1] * interval '1 second')
+              ELSE $6::timestamptz
             END
           )
         )
         ON CONFLICT (key) DO UPDATE SET
           scope = EXCLUDED.scope,
           fail_count = CASE
-            WHEN auth_rate_limits.last_failed_at < now() - ($4 * interval '1 second') THEN 1
+            WHEN auth_rate_limits.last_failed_at < $6::timestamptz - ($4 * interval '1 second') THEN 1
             ELSE auth_rate_limits.fail_count + 1
           END,
           locked_until = CASE
             WHEN (
               CASE
-                WHEN auth_rate_limits.last_failed_at < now() - ($4 * interval '1 second') THEN 1
+                WHEN auth_rate_limits.last_failed_at < $6::timestamptz - ($4 * interval '1 second') THEN 1
                 ELSE auth_rate_limits.fail_count + 1
               END
             ) > $3 THEN GREATEST(
-              COALESCE(auth_rate_limits.locked_until, now()),
-              now() + (
+              COALESCE(auth_rate_limits.locked_until, $6::timestamptz),
+              $6::timestamptz + (
                 ($5::int[])[
                   LEAST(
                     (
                       CASE
-                        WHEN auth_rate_limits.last_failed_at < now() - ($4 * interval '1 second') THEN 1
+                        WHEN auth_rate_limits.last_failed_at < $6::timestamptz - ($4 * interval '1 second') THEN 1
                         ELSE auth_rate_limits.fail_count + 1
                       END
                     ) - $3,
@@ -218,23 +219,23 @@ export async function recordLockFailures(targets: LockTarget[]): Promise<number 
             )
             ELSE NULL
           END,
-          last_failed_at = now(),
+          last_failed_at = $6::timestamptz,
           expires_at = GREATEST(
-            now() + ($4 * interval '1 second'),
+            $6::timestamptz + ($4 * interval '1 second'),
             CASE
               WHEN (
                 CASE
-                  WHEN auth_rate_limits.last_failed_at < now() - ($4 * interval '1 second') THEN 1
+                  WHEN auth_rate_limits.last_failed_at < $6::timestamptz - ($4 * interval '1 second') THEN 1
                   ELSE auth_rate_limits.fail_count + 1
                 END
               ) > $3 THEN GREATEST(
-                COALESCE(auth_rate_limits.locked_until, now()),
-                now() + (
+                COALESCE(auth_rate_limits.locked_until, $6::timestamptz),
+                $6::timestamptz + (
                   ($5::int[])[
                     LEAST(
                       (
                         CASE
-                          WHEN auth_rate_limits.last_failed_at < now() - ($4 * interval '1 second') THEN 1
+                          WHEN auth_rate_limits.last_failed_at < $6::timestamptz - ($4 * interval '1 second') THEN 1
                           ELSE auth_rate_limits.fail_count + 1
                         END
                       ) - $3,
@@ -243,7 +244,7 @@ export async function recordLockFailures(targets: LockTarget[]): Promise<number 
                   ] * interval '1 second'
                 )
               )
-              ELSE now()
+              ELSE $6::timestamptz
             END
           )
         RETURNING fail_count, locked_until
@@ -254,6 +255,7 @@ export async function recordLockFailures(targets: LockTarget[]): Promise<number 
           target.policy.freeAttempts,
           target.policy.decaySeconds,
           [...target.policy.lockSeconds],
+          now,
         ],
       );
 
