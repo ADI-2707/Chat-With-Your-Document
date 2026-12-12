@@ -38,49 +38,73 @@ export async function runWorkerCycle(processor: JobProcessor): Promise<boolean> 
   return true;
 }
 
-async function startWorker(): Promise<void> {
-  getConfig();
+export function startWorkerLoop(): () => void {
   let running = true;
   let lastReapAt = 0;
   let lastHourlyCleanupAt = 0;
 
+  logger.info('Ingestion worker started');
+
+  void (async () => {
+    while (running) {
+      const now = Date.now();
+      if (now - lastReapAt >= 60_000) {
+        lastReapAt = now;
+        try {
+          const reaped = await reapStaleJobs();
+          if (reaped > 0) {
+            logger.warn({ reaped }, 'Reaped stale running jobs');
+          }
+        } catch (err) {
+          logger.error({ err }, 'Failed to reap stale jobs');
+        }
+      }
+
+      if (now - lastHourlyCleanupAt >= 3_600_000) {
+        lastHourlyCleanupAt = now;
+        try {
+          const sessionsPurged = await purgeExpiredSessions();
+          const jobsPurged = await purgeOldDoneJobs();
+          if (sessionsPurged > 0 || jobsPurged > 0) {
+            logger.info({ sessionsPurged, jobsPurged }, 'Hourly cleanup completed');
+          }
+        } catch (err) {
+          logger.error({ err }, 'Failed hourly cleanup');
+        }
+      }
+
+      try {
+        const processed = await runWorkerCycle(processIngestionJob);
+        if (!processed && running) {
+          await sleep(1000);
+        }
+      } catch (err) {
+        logger.error({ err }, 'Worker cycle failed');
+        if (running) {
+          await sleep(2000);
+        }
+      }
+    }
+  })();
+
+  return () => {
+    logger.info('Stopping ingestion worker');
+    running = false;
+  };
+}
+
+async function startWorker(): Promise<void> {
+  getConfig();
+  const stopLoop = startWorkerLoop();
+
   const stop = (signal: string) => {
     logger.info({ signal }, 'Stopping ingestion worker');
-    running = false;
+    stopLoop();
+    void closeDb().then(() => process.exit(0));
   };
 
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
-
-  logger.info('Ingestion worker started');
-
-  while (running) {
-    const now = Date.now();
-    if (now - lastReapAt >= 60_000) {
-      lastReapAt = now;
-      const reaped = await reapStaleJobs();
-      if (reaped > 0) {
-        logger.warn({ reaped }, 'Reaped stale running jobs');
-      }
-    }
-
-    if (now - lastHourlyCleanupAt >= 3_600_000) {
-      lastHourlyCleanupAt = now;
-      const sessionsPurged = await purgeExpiredSessions();
-      const jobsPurged = await purgeOldDoneJobs();
-      if (sessionsPurged > 0 || jobsPurged > 0) {
-        logger.info({ sessionsPurged, jobsPurged }, 'Hourly cleanup completed');
-      }
-    }
-
-    const processed = await runWorkerCycle(processIngestionJob);
-    if (!processed && running) {
-      await sleep(1000);
-    }
-  }
-
-  await closeDb();
-  process.exit(0);
 }
 
 const isEntrypoint =

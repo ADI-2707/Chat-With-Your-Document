@@ -30,6 +30,10 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use(globalLimiter);
   app.use(originCheck);
 
+  app.get('/ping', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
+
   app.get('/health', async (_req, res) => {
     let dbOk = false;
     try {

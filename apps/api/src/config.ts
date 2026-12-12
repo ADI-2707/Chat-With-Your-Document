@@ -13,6 +13,11 @@ for (const envPath of envCandidates) {
 const ConfigSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
+  PORT: z.coerce.number().int().positive().optional(),
+  RUN_EMBEDDED_WORKER: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   DATABASE_URL_APP: z.string().min(1),
   DATABASE_URL_OWNER: z.string().optional(),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),

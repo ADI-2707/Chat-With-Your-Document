@@ -4,8 +4,10 @@ import { closeDb } from './db/client.js';
 import { isEmbedderLoaded } from './ingest/embed.js';
 import { logger } from './log.js';
 import { isRerankerLoaded } from './rag/rerank.js';
+import { startWorkerLoop } from './worker.js';
 
 const config = getConfig();
+const port = config.PORT ?? config.API_PORT;
 const app = createApp({
   getModelStatus: () => ({
     embedderLoaded: isEmbedderLoaded(),
@@ -13,12 +15,18 @@ const app = createApp({
   }),
 });
 
-const server = app.listen(config.API_PORT, () => {
-  logger.info({ port: config.API_PORT, env: config.NODE_ENV }, 'API server started');
+const stopWorker = config.RUN_EMBEDDED_WORKER ? startWorkerLoop() : null;
+
+const server = app.listen(port, () => {
+  logger.info(
+    { port, env: config.NODE_ENV, embeddedWorker: config.RUN_EMBEDDED_WORKER },
+    'API server started',
+  );
 });
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'Shutting down API server');
+  stopWorker?.();
   server.close(async () => {
     await closeDb();
     process.exit(0);
