@@ -34,6 +34,8 @@ describe('LandingPage', () => {
     expect(heroSection?.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('Security & Privacy')).toBeInTheDocument();
     expect(screen.queryByText('01')).not.toBeInTheDocument();
+    const footer = container.querySelector('footer');
+    expect(footer?.className).toContain('--gradient-vl-blue-orange');
   });
 
   it('shows Open library CTAs when lens_session cookie is present', async () => {
