@@ -34,7 +34,7 @@ describe('DocumentRow', () => {
     vi.clearAllMocks();
   });
 
-  it('renders Summarize link pointing to scoped chat when currentVersion is ready', () => {
+  it('renders Ask and Summarize links pointing to scoped chat when currentVersion is ready', () => {
     render(
       <DocumentRow
         doc={makeDoc()}
@@ -46,6 +46,9 @@ describe('DocumentRow', () => {
       />,
     );
 
+    const askLink = screen.getByRole('link', { name: 'Ask' });
+    expect(askLink).toHaveAttribute('href', `/chat?docId=${DOC_ID}`);
+
     const summarizeLink = screen.getByRole('link', { name: 'Summarize' });
     expect(summarizeLink).toHaveAttribute(
       'href',
@@ -53,7 +56,7 @@ describe('DocumentRow', () => {
     );
   });
 
-  it('hides Summarize link when document is still processing without a ready version', () => {
+  it('hides Ask and Summarize links when document is still processing without a ready version', () => {
     const queuedDoc = makeDoc({
       currentVersion: null,
       processingVersion: {
@@ -82,6 +85,7 @@ describe('DocumentRow', () => {
       />,
     );
 
+    expect(screen.queryByRole('link', { name: 'Ask' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Summarize' })).not.toBeInTheDocument();
   });
 

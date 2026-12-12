@@ -160,12 +160,20 @@ export function DocumentRow({
         >
           <div className="flex flex-wrap items-center gap-2">
             {doc.currentVersion?.status === 'ready' ? (
-              <Link
-                href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
-                className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
-              >
-                Summarize
-              </Link>
+              <>
+                <Link
+                  href={`/chat?docId=${doc.id}`}
+                  className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+                >
+                  Ask
+                </Link>
+                <Link
+                  href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
+                  className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+                >
+                  Summarize
+                </Link>
+              </>
             ) : null}
             {active?.status === 'failed' ? (
               <Button
