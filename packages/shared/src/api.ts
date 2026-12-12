@@ -35,6 +35,16 @@ export const DeleteAccountInputSchema = z.object({
   confirmEmail: EmailSchema,
 });
 
+export const ChangePasswordInputSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    newPassword: PasswordSchema,
+  })
+  .refine((val) => val.newPassword !== val.currentPassword, {
+    message: 'New password must be different from your current password.',
+    path: ['newPassword'],
+  });
+
 export const UserSchema = z.object({
   id: z.string().uuid(),
   email: z.string(),
@@ -252,6 +262,7 @@ export const HealthResponseSchema = z.object({
 export type SignupInput = z.infer<typeof SignupInputSchema>;
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 export type DeleteAccountInput = z.infer<typeof DeleteAccountInputSchema>;
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>;
 export type UserDto = z.infer<typeof UserSchema>;
 export type VersionStatus = z.infer<typeof VersionStatusSchema>;
 export type DocumentWarning = z.infer<typeof DocumentWarningSchema>;

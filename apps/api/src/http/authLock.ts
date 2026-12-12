@@ -107,6 +107,27 @@ export function buildDeleteAccountLockTargets(
   ];
 }
 
+export function buildChangePasswordLockTargets(
+  userId: string,
+  ip: string | undefined,
+): LockTarget[] {
+  const ipKey = normalizeIp(ip);
+  return [
+    {
+      key: hashKey('change_password:user', userId),
+      scope: 'change_password:user',
+      policy: AUTH_LOCK_POLICIES.changePasswordUser,
+      resetOnSuccess: true,
+    },
+    {
+      key: hashKey('change_password:ip', ipKey),
+      scope: 'change_password:ip',
+      policy: AUTH_LOCK_POLICIES.changePasswordIp,
+      resetOnSuccess: false,
+    },
+  ];
+}
+
 export async function assertNotLocked(targets: LockTarget[]): Promise<void> {
   if (targets.length === 0) {
     return;

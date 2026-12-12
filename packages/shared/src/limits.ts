@@ -61,6 +61,16 @@ export const AUTH_LOCK_POLICIES = {
     decaySeconds: 3600,
     lockSeconds: [60, 300, 900, 3600],
   },
+  changePasswordUser: {
+    freeAttempts: 3,
+    decaySeconds: 3600,
+    lockSeconds: [30, 60, 300, 900, 1800, 3600],
+  },
+  changePasswordIp: {
+    freeAttempts: 10,
+    decaySeconds: 3600,
+    lockSeconds: [60, 300, 900, 3600],
+  },
 } as const satisfies Record<string, AuthLockPolicy>;
 
 export const RATE_LIMITS = {
