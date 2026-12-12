@@ -4,7 +4,7 @@ import type { CitationDto } from '@lens/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ArrowDownIcon, SourcesIcon, SparklesIcon, UploadIcon } from '@/components/ui/icons';
+import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, conversationsApi, documentsApi } from '@/lib/api';
@@ -46,10 +47,13 @@ export function ChatWorkspace({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingConversation, setDeletingConversation] = useState(false);
   const [showJumpButton, setShowJumpButton] = useState(false);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const autoSubmittedRef = useRef(false);
   const hydratedScopeForConvRef = useRef<string | null>(null);
+  const hydratedCursorForConvRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const latestQuestionRef = useRef<HTMLDivElement>(null);
   const bottomAnchorRef = useRef<HTMLDivElement>(null);
@@ -64,7 +68,7 @@ export function ChatWorkspace({
 
   const convQuery = useQuery({
     queryKey: ['conversation', conversationId],
-    queryFn: () => conversationsApi.get(conversationId as string),
+    queryFn: () => conversationsApi.get(conversationId as string, { limit: 30 }),
     enabled: Boolean(conversationId),
   });
 
@@ -77,6 +81,10 @@ export function ChatWorkspace({
 
   useEffect(() => {
     if (convQuery.data?.messages) {
+      if (conversationId && hydratedCursorForConvRef.current !== conversationId) {
+        hydratedCursorForConvRef.current = conversationId;
+        setOlderCursor(convQuery.data.nextCursor ?? null);
+      }
       setLocalMessages((prev) => {
         const extrasById = new Map(
           prev.map((m) => [
@@ -87,7 +95,9 @@ export function ChatWorkspace({
             },
           ]),
         );
-        return convQuery.data.messages.map((m) => {
+        const latestIds = new Set(convQuery.data.messages.map((m) => m.id));
+        const olderKept = prev.filter((m) => !m.id.startsWith('temp-') && !latestIds.has(m.id));
+        const hydratedLatest = convQuery.data.messages.map((m) => {
           const extra = extrasById.get(m.id);
           return {
             ...m,
@@ -101,6 +111,7 @@ export function ChatWorkspace({
                 : extra?.unverifiedSentences,
           };
         });
+        return [...olderKept, ...hydratedLatest];
       });
       const lastWithCitations = [...convQuery.data.messages]
         .reverse()
@@ -109,7 +120,7 @@ export function ChatWorkspace({
         setActiveCitations(lastWithCitations.citations);
       }
     }
-  }, [convQuery.data]);
+  }, [convQuery.data, conversationId]);
 
   useEffect(() => {
     if (
@@ -203,6 +214,37 @@ export function ChatWorkspace({
     isNearBottomRef.current = nearBottom;
     setShowJumpButton(!nearBottom && localMessages.length > 0);
   }
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!conversationId || !olderCursor || loadingOlder) {
+      return;
+    }
+    setLoadingOlder(true);
+    const container = scrollContainerRef.current;
+    const prevScrollHeight = container?.scrollHeight ?? 0;
+    try {
+      const page = await conversationsApi.listMessages(conversationId, {
+        limit: 30,
+        before: olderCursor,
+      });
+      setLocalMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id));
+        const olderUnique = page.items.filter((m) => !existingIds.has(m.id));
+        return [...olderUnique, ...prev];
+      });
+      setOlderCursor(page.nextCursor);
+      if (container) {
+        window.requestAnimationFrame(() => {
+          const nextHeight = container.scrollHeight;
+          container.scrollTop += nextHeight - prevScrollHeight;
+        });
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to load earlier messages.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [conversationId, olderCursor, loadingOlder]);
 
   async function submitQuestion(textOverride?: string, scopeOverride?: string[]) {
     const promptText = (textOverride ?? question).trim();
@@ -353,14 +395,16 @@ export function ChatWorkspace({
               <span className="sm:hidden">Upload</span>
             </Link>
             {conversationId ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={isStreaming}
-                onClick={() => setDeleteOpen(true)}
-              >
-                Delete chat
-              </Button>
+              <UiLock locked={isStreaming}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={isStreaming}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  Delete chat
+                </Button>
+              </UiLock>
             ) : null}
             <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
               <SourcesIcon className="hidden sm:inline" />
@@ -444,19 +488,35 @@ export function ChatWorkspace({
                 </Card>
               )
             ) : (
-              <MessageList
-                messages={localMessages}
-                streamingContent={streamingContent}
-                streamingCitations={streamingCitations}
-                statusStage={statusStage}
-                selectedMarker={selectedMarker}
-                latestQuestionRef={latestQuestionRef}
-                onSelectCitation={(cits, marker) => {
-                  setActiveCitations(cits);
-                  setSelectedMarker(marker);
-                  setPanelOpen(true);
-                }}
-              />
+              <>
+                <InfiniteScrollSentinel
+                  hasMore={Boolean(olderCursor) && !convQuery.isLoading}
+                  loading={loadingOlder}
+                  onLoadMore={() => void loadOlderMessages()}
+                  rootRef={scrollContainerRef}
+                  testId="chat-older-messages-sentinel"
+                  loadingTestId="chat-older-messages-loading"
+                  skeleton={
+                    <Card className="space-y-3 p-4">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton lines={3} />
+                    </Card>
+                  }
+                />
+                <MessageList
+                  messages={localMessages}
+                  streamingContent={streamingContent}
+                  streamingCitations={streamingCitations}
+                  statusStage={statusStage}
+                  selectedMarker={selectedMarker}
+                  latestQuestionRef={latestQuestionRef}
+                  onSelectCitation={(cits, marker) => {
+                    setActiveCitations(cits);
+                    setSelectedMarker(marker);
+                    setPanelOpen(true);
+                  }}
+                />
+              </>
             )}
             <div ref={bottomAnchorRef} className="h-1" />
           </div>

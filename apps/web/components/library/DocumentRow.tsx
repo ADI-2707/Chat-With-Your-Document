@@ -45,6 +45,7 @@ export function DocumentRow({
   onDelete,
   busyDelete,
   busyRetry,
+  busyRename = false,
 }: {
   doc: DocumentListItem;
   onRename: (id: string, title: string) => void;
@@ -52,6 +53,7 @@ export function DocumentRow({
   onDelete: (id: string) => void;
   busyDelete: boolean;
   busyRetry: boolean;
+  busyRename?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(doc.title);
@@ -79,28 +81,30 @@ export function DocumentRow({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 flex-1 space-y-1.5">
           {editing ? (
-            <form onSubmit={submitRename} className="flex items-center gap-2">
-              <Input
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                aria-label="Document title"
-                className="h-8 max-w-sm"
-                autoFocus
-              />
-              <Button type="submit" size="sm">
-                Save
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDraftTitle(doc.title);
-                  setEditing(false);
-                }}
-              >
-                Cancel
-              </Button>
-            </form>
+            <UiLock locked={busyRename}>
+              <form onSubmit={submitRename} className="flex items-center gap-2">
+                <Input
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  aria-label="Document title"
+                  className="h-8 max-w-sm"
+                  autoFocus
+                />
+                <Button type="submit" size="sm" loading={busyRename}>
+                  Save
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setDraftTitle(doc.title);
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </form>
+            </UiLock>
           ) : (
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="min-w-0 truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
@@ -150,7 +154,7 @@ export function DocumentRow({
         </div>
 
         <UiLock
-          locked={busyDelete || busyRetry}
+          locked={busyDelete || busyRetry || busyRename}
           className="border-t border-(--color-border)/60 pt-2.5 sm:shrink-0 sm:border-t-0 sm:pt-0"
         >
           <div className="flex flex-wrap items-center gap-2">

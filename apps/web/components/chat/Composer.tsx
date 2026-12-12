@@ -41,7 +41,7 @@ export function Composer({
       )}
     >
       <div className="flex items-end gap-2 sm:gap-3">
-        <UiLock locked={Boolean(disabled)} className="min-w-0 flex-1">
+        <UiLock locked={streaming || Boolean(disabled)} className="min-w-0 flex-1">
           <textarea
             rows={2}
             value={value}
