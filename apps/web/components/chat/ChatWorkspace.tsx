@@ -58,6 +58,7 @@ export function ChatWorkspace({
   const [selectedMarker, setSelectedMarker] = useState<number | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingConversation, setDeletingConversation] = useState(false);
+  const [deletedConversationId, setDeletedConversationId] = useState<string | null>(null);
   const [showJumpButton, setShowJumpButton] = useState(false);
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -81,7 +82,7 @@ export function ChatWorkspace({
   const convQuery = useQuery({
     queryKey: ['conversation', conversationId],
     queryFn: () => conversationsApi.get(conversationId as string, { limit: 30 }),
-    enabled: Boolean(conversationId),
+    enabled: Boolean(conversationId) && conversationId !== deletedConversationId,
   });
 
   useEffect(() => {
@@ -362,7 +363,9 @@ export function ChatWorkspace({
     setDeletingConversation(true);
     try {
       await conversationsApi.remove(conversationId);
+      setDeletedConversationId(conversationId);
       setDeleteOpen(false);
+      await queryClient.cancelQueries({ queryKey: ['conversation', conversationId] });
       queryClient.removeQueries({ queryKey: ['conversation', conversationId] });
       await queryClient.invalidateQueries({ queryKey: ['conversations'] });
       toast.success('Conversation deleted.');
