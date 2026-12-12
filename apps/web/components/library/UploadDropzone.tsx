@@ -9,6 +9,7 @@ import {
 import { useRef, useState, type DragEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { UiLock } from '@/components/ui/UiLock';
 import { cn } from '@/lib/cn';
 
 export function UploadDropzone({
@@ -74,7 +75,7 @@ export function UploadDropzone({
           <div className="w-full max-w-xs space-y-1.5">
             <div className="h-2 w-full overflow-hidden rounded-full bg-(--color-surface-muted)">
               <div
-                className="h-full bg-(--color-brand) transition-all"
+                className="h-full bg-[image:var(--gradient-vl-blue-orange)] transition-all"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -83,9 +84,11 @@ export function UploadDropzone({
             </p>
           </div>
         ) : (
-          <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()}>
-            Choose file
-          </Button>
+          <UiLock locked={uploading}>
+            <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()}>
+              Choose file
+            </Button>
+          </UiLock>
         )}
       </div>
     </Card>

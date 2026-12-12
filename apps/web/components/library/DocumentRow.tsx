@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { UiLock } from '@/components/ui/UiLock';
 import { documentsApi } from '@/lib/api';
 import { StatusBadge } from './StatusBadge';
 
@@ -157,46 +159,48 @@ export function DocumentRow({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
-          {doc.currentVersion?.status === 'ready' ? (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => void toggleOutline()}>
-                {outlineOpen ? 'Hide outline' : 'Outline'}
-              </Button>
-              <Link
-                href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
-                className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+        <UiLock locked={busyDelete || busyRetry}>
+          <div className="flex flex-wrap items-center gap-2">
+            {doc.currentVersion?.status === 'ready' ? (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => void toggleOutline()}>
+                  {outlineOpen ? 'Hide outline' : 'Outline'}
+                </Button>
+                <Link
+                  href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
+                  className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+                >
+                  Summarize
+                </Link>
+              </>
+            ) : null}
+            {active?.status === 'failed' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busyRetry}
+                onClick={() => onRetry(doc.id, active.id)}
               >
-                Summarize
-              </Link>
-            </>
-          ) : null}
-          {active?.status === 'failed' ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={busyRetry}
-              onClick={() => onRetry(doc.id, active.id)}
-            >
-              Retry
+                Retry
+              </Button>
+            ) : null}
+            {!editing ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraftTitle(doc.title);
+                  setEditing(true);
+                }}
+              >
+                Rename
+              </Button>
+            ) : null}
+            <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)}>
+              Delete
             </Button>
-          ) : null}
-          {!editing ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDraftTitle(doc.title);
-                setEditing(true);
-              }}
-            >
-              Rename
-            </Button>
-          ) : null}
-          <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)}>
-            Delete
-          </Button>
-        </div>
+          </div>
+        </UiLock>
       </div>
 
       {failedErrorText ? (
@@ -223,7 +227,7 @@ export function DocumentRow({
       {outlineOpen && doc.currentVersion?.status === 'ready' ? (
         <div className="rounded-(--radius-md) border border-(--color-border) bg-(--color-surface-subtle) px-3 py-2.5 text-[length:var(--text-small)]">
           {outlineLoading ? (
-            <p className="text-(--color-text-secondary)">Loading outline...</p>
+            <Skeleton lines={3} />
           ) : outlineError ? (
             <p className="text-(--color-danger)">Unable to load document outline.</p>
           ) : (outlineState?.items ?? []).length === 0 ? (
@@ -259,31 +263,37 @@ export function DocumentRow({
 
       <Dialog
         open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
+        onClose={() => {
+          if (!busyDelete) {
+            setConfirmDelete(false);
+          }
+        }}
         title="Delete document permanently?"
       >
-        <div className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Deleting <span className="font-medium text-(--color-text)">{doc.title}</span> removes
-            the file, all versions, embeddings, and redacts any chat answers that cited it.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              loading={busyDelete}
-              onClick={() => {
-                onDelete(doc.id);
-                setConfirmDelete(false);
-              }}
-            >
-              Delete document
-            </Button>
+        <UiLock locked={busyDelete} showOverlay label="Deleting document…">
+          <div className="space-y-4">
+            <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+              Deleting <span className="font-medium text-(--color-text)">{doc.title}</span> removes
+              the file, all versions, embeddings, and redacts any chat answers that cited it.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={busyDelete}
+                onClick={() => {
+                  onDelete(doc.id);
+                  setConfirmDelete(false);
+                }}
+              >
+                Delete document
+              </Button>
+            </div>
           </div>
-        </div>
+        </UiLock>
       </Dialog>
     </Card>
   );

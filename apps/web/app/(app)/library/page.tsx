@@ -9,7 +9,7 @@ import { UploadDropzone } from '@/components/library/UploadDropzone';
 import { VersionPrompt, type VersionCandidate } from '@/components/library/VersionPrompt';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SectionLabel } from '@/components/ui/SectionLabel';
-import { Skeleton } from '@/components/ui/Spinner';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { ApiError, documentsApi } from '@/lib/api';
 
 export default function LibraryPage() {
@@ -100,7 +100,7 @@ export default function LibraryPage() {
   const docs = docsQuery.data ?? [];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-8">
+    <div className="mx-auto max-w-(--container-max-library) space-y-6 px-(--gutter-mobile) py-6 sm:px-(--gutter-tablet) sm:py-8 lg:px-(--gutter-desktop)">
       <div>
         <SectionLabel number="01" label="Library" />
         <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
@@ -120,8 +120,8 @@ export default function LibraryPage() {
       <div aria-live="polite" className="space-y-3">
         {docsQuery.isLoading ? (
           <div className="space-y-3">
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
+            <Skeleton variant="card" className="h-24 w-full" />
+            <Skeleton variant="card" className="h-24 w-full" />
           </div>
         ) : docs.length === 0 ? (
           <EmptyState
