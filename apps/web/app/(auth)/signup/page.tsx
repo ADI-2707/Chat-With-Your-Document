@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { UiLock } from '@/components/ui/UiLock';
+import { formatLockDuration, useLockCountdown } from '@/components/ui/useLockCountdown';
 import { ApiError, authApi } from '@/lib/api';
 
 export default function SignupPage() {
@@ -27,9 +28,13 @@ export default function SignupPage() {
   }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { remainingSeconds, isLockedOut, startCooldown, clearCooldown } = useLockCountdown();
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (isLockedOut) {
+      return;
+    }
     setFormError(null);
     setFieldErrors({});
 
@@ -63,12 +68,18 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       const data = await authApi.signup(parsed.data);
+      clearCooldown();
       queryClient.setQueryData(['me'], data);
       toast.success('Account created.');
       router.push('/library');
     } catch (err) {
       if (err instanceof ApiError) {
-        setFormError(err.message);
+        if (err.retryAfterSeconds !== undefined) {
+          startCooldown(err.retryAfterSeconds);
+          setFormError(null);
+        } else {
+          setFormError(err.message);
+        }
       } else {
         toast.error('Unable to create account right now.');
       }
@@ -76,6 +87,10 @@ export default function SignupPage() {
       setSubmitting(false);
     }
   }
+
+  const activeError = isLockedOut
+    ? `Too many failed attempts. Try again in ${formatLockDuration(remainingSeconds)}.`
+    : formError;
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-(--color-bg) px-(--gutter-mobile) py-8 sm:px-(--gutter-tablet) sm:py-12">
@@ -98,17 +113,16 @@ export default function SignupPage() {
         </div>
 
         <Card className="p-5 sm:p-6">
-          <UiLock locked={submitting}>
+          {activeError ? (
+            <div
+              role="alert"
+              className="mb-4 rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
+            >
+              {activeError}
+            </div>
+          ) : null}
+          <UiLock locked={submitting || isLockedOut}>
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              {formError ? (
-                <div
-                  role="alert"
-                  className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-                >
-                  {formError}
-                </div>
-              ) : null}
-
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
                   label="First name"
@@ -159,8 +173,10 @@ export default function SignupPage() {
                 required
               />
 
-              <Button type="submit" loading={submitting} className="w-full">
-                Create account
+              <Button type="submit" loading={submitting} disabled={isLockedOut} className="w-full">
+                {isLockedOut
+                  ? `Locked (${formatLockDuration(remainingSeconds)})`
+                  : 'Create account'}
               </Button>
             </form>
           </UiLock>

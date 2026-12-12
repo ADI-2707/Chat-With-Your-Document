@@ -20,12 +20,20 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId?: string;
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, code: string, message: string, requestId?: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId?: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -77,6 +85,11 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
+    const rawHeader = response.headers.get('Retry-After');
+    const headerRetry = rawHeader ? Number.parseInt(rawHeader, 10) : NaN;
+    const headerRetrySeconds =
+      Number.isFinite(headerRetry) && headerRetry > 0 ? headerRetry : undefined;
+
     const parsedErr = ApiErrorBodySchema.safeParse(parsedJson);
     if (parsedErr.success) {
       const code = parsedErr.data.error.code;
@@ -86,9 +99,16 @@ export async function apiFetch<T>(
         code,
         parsedErr.data.error.message || fallbackMsg,
         parsedErr.data.error.requestId,
+        parsedErr.data.error.retryAfterSeconds ?? headerRetrySeconds,
       );
     }
-    throw new ApiError(response.status, 'INTERNAL', ERROR_MESSAGES.INTERNAL);
+    throw new ApiError(
+      response.status,
+      'INTERNAL',
+      ERROR_MESSAGES.INTERNAL,
+      undefined,
+      headerRetrySeconds,
+    );
   }
 
   return parsedJson as T;

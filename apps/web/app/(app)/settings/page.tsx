@@ -10,6 +10,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
+import { formatLockDuration, useLockCountdown } from '@/components/ui/useLockCountdown';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { accountApi, ApiError, authApi } from '@/lib/api';
 
@@ -19,6 +20,7 @@ export default function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { remainingSeconds, isLockedOut, startCooldown, clearCooldown } = useLockCountdown();
 
   const meQuery = useQuery({
     queryKey: ['me'],
@@ -40,13 +42,19 @@ export default function SettingsPage() {
   const deleteMutation = useMutation({
     mutationFn: accountApi.deleteAccount,
     onSuccess: () => {
+      clearCooldown();
       queryClient.clear();
       toast.success('Account and all data permanently deleted.');
       router.push('/');
     },
     onError: (err) => {
       if (err instanceof ApiError) {
-        setDeleteError(err.message);
+        if (err.retryAfterSeconds !== undefined) {
+          startCooldown(err.retryAfterSeconds);
+          setDeleteError(null);
+        } else {
+          setDeleteError(err.message);
+        }
       } else {
         setDeleteError('Unable to delete account.');
       }
@@ -55,9 +63,16 @@ export default function SettingsPage() {
 
   function handleDeleteSubmit(event: FormEvent) {
     event.preventDefault();
+    if (isLockedOut) {
+      return;
+    }
     setDeleteError(null);
     deleteMutation.mutate({ confirmEmail });
   }
+
+  const activeDeleteError = isLockedOut
+    ? `Too many failed attempts. Try again in ${formatLockDuration(remainingSeconds)}.`
+    : deleteError;
 
   const user = meQuery.data?.user;
   const fullName = [user?.firstName?.trim(), user?.lastName?.trim()].filter(Boolean).join(' ');
@@ -162,20 +177,30 @@ export default function SettingsPage() {
               <span className="font-mono text-(--color-text)">{user?.email}</span> to confirm
               permanent deletion.
             </p>
-            <Input
-              label="Confirm email"
-              type="email"
-              value={confirmEmail}
-              onChange={(e) => setConfirmEmail(e.target.value)}
-              error={deleteError ?? undefined}
-              required
-            />
+            <UiLock locked={isLockedOut}>
+              <Input
+                label="Confirm email"
+                type="email"
+                value={confirmEmail}
+                onChange={(e) => setConfirmEmail(e.target.value)}
+                error={activeDeleteError ?? undefined}
+                required
+              />
+            </UiLock>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" size="sm" loading={deleteMutation.isPending}>
-                Permanently delete
+              <Button
+                type="submit"
+                variant="danger"
+                size="sm"
+                loading={deleteMutation.isPending}
+                disabled={isLockedOut}
+              >
+                {isLockedOut
+                  ? `Locked (${formatLockDuration(remainingSeconds)})`
+                  : 'Permanently delete'}
               </Button>
             </div>
           </form>
