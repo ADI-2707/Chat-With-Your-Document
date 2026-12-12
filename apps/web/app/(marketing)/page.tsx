@@ -254,7 +254,7 @@ export default async function LandingPage() {
       <footer className="border-t border-white/15 bg-[image:var(--gradient-vl-blue-orange)] px-(--gutter-mobile) py-8 text-white sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
         <div className="mx-auto flex max-w-(--container-max-marketing) flex-col gap-2 text-[length:var(--text-small)] font-medium text-white/95 sm:flex-row sm:items-center sm:justify-between">
           <span>Lens Docs · a ViralLens product</span>
-          <span>© 2026</span>
+          <span>2026</span>
         </div>
       </footer>
     </div>
