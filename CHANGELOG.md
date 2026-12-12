@@ -4,6 +4,13 @@ All notable changes to **Lens Docs** are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and is automatically maintained by [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.1.3](https://github.com/ADI-2707/Chat-With-Your-Document/compare/v1.1.2...v1.1.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **shared:** sync APP_VERSION with release version via Release Please ([81f04e5](https://github.com/ADI-2707/Chat-With-Your-Document/commit/81f04e5647db6a0063e0bb998fa6b982aa282751))
+
 ## [1.1.2](https://github.com/ADI-2707/Chat-With-Your-Document/compare/v1.1.1...v1.1.2) (2026-12-12)
 
 
