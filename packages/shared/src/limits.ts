@@ -19,6 +19,50 @@ export const ACCEPTED_MIME_TYPES = [
 
 export const ACCEPTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md'] as const;
 
+export interface AuthLockPolicy {
+  readonly freeAttempts: number;
+  readonly decaySeconds: number;
+  readonly lockSeconds: readonly number[];
+}
+
+export const AUTH_LOCK_POLICIES = {
+  loginIpAccount: {
+    freeAttempts: 3,
+    decaySeconds: 3600,
+    lockSeconds: [30, 60, 300, 900, 1800, 3600],
+  },
+  loginAccount: {
+    freeAttempts: 8,
+    decaySeconds: 3600,
+    lockSeconds: [60, 300, 900, 1800, 3600],
+  },
+  loginIp: {
+    freeAttempts: 15,
+    decaySeconds: 3600,
+    lockSeconds: [60, 300, 900, 3600],
+  },
+  signupIpAccount: {
+    freeAttempts: 3,
+    decaySeconds: 3600,
+    lockSeconds: [30, 60, 300, 900, 1800, 3600],
+  },
+  signupIp: {
+    freeAttempts: 10,
+    decaySeconds: 3600,
+    lockSeconds: [60, 300, 900, 3600],
+  },
+  deleteAccountUser: {
+    freeAttempts: 3,
+    decaySeconds: 3600,
+    lockSeconds: [30, 60, 300, 900, 1800, 3600],
+  },
+  deleteAccountIp: {
+    freeAttempts: 10,
+    decaySeconds: 3600,
+    lockSeconds: [60, 300, 900, 3600],
+  },
+} as const satisfies Record<string, AuthLockPolicy>;
+
 export const RATE_LIMITS = {
   signupPerHour: 5,
   loginPer15Min: 10,

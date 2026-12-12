@@ -54,6 +54,7 @@ export const ApiErrorBodySchema = z.object({
     code: ErrorCodeSchema,
     message: z.string(),
     requestId: z.string().optional(),
+    retryAfterSeconds: z.number().int().positive().optional(),
   }),
 });
 
