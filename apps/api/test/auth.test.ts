@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { getConfig } from '../src/config.js';
-import { sessions, users } from '../src/db/schema.js';
+import { authRateLimits, sessions, users } from '../src/db/schema.js';
+import { buildLoginLockTargets } from '../src/http/authLock.js';
 import { cleanupTestConnections, deleteTestUsers, getDb } from './helpers.js';
 
 function extractSessionCookie(setCookieHeader: string[] | string | undefined): string {
@@ -30,8 +31,13 @@ describe('Auth endpoints integration', () => {
   const app = createApp();
   const origin = getConfig().WEB_ORIGIN;
   const createdUserIds: string[] = [];
+  const touchedLockKeys = new Set<string>();
 
   afterAll(async () => {
+    const db = getDb();
+    if (touchedLockKeys.size > 0) {
+      await db.delete(authRateLimits).where(inArray(authRateLimits.key, [...touchedLockKeys]));
+    }
     await deleteTestUsers(createdUserIds);
     await cleanupTestConnections();
   });
@@ -119,22 +125,31 @@ describe('Auth endpoints integration', () => {
     const unknownTimes: number[] = [];
 
     for (let i = 0; i < 3; i++) {
+      const wrongIp = `10.0.1.${i + 1}`;
+      for (const t of buildLoginLockTargets(wrongIp, email)) {
+        touchedLockKeys.add(t.key);
+      }
       const t0 = performance.now();
       const resWrong = await request(app)
         .post('/auth/login')
         .set('Origin', origin)
-        .set('X-Forwarded-For', `10.0.1.${i + 1}`)
+        .set('X-Forwarded-For', wrongIp)
         .send({ email, password: 'wrong-password-1234' });
       wrongTimes.push(performance.now() - t0);
       expect(resWrong.status).toBe(401);
       expect(resWrong.body.error.code).toBe('INVALID_CREDENTIALS');
 
+      const missingIp = `10.0.2.${i + 1}`;
+      const missingEmail = `missing-${i}-${randomUUID()}@example.test`;
+      for (const t of buildLoginLockTargets(missingIp, missingEmail)) {
+        touchedLockKeys.add(t.key);
+      }
       const t1 = performance.now();
       const resUnknown = await request(app)
         .post('/auth/login')
         .set('Origin', origin)
-        .set('X-Forwarded-For', `10.0.2.${i + 1}`)
-        .send({ email: `missing-${i}@example.test`, password: 'wrong-password-1234' });
+        .set('X-Forwarded-For', missingIp)
+        .send({ email: missingEmail, password: 'wrong-password-1234' });
       unknownTimes.push(performance.now() - t1);
       expect(resUnknown.status).toBe(401);
       expect(resUnknown.body.error.code).toBe('INVALID_CREDENTIALS');
