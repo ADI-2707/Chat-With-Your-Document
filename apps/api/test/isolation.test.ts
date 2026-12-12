@@ -120,6 +120,9 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
     expect(
       (await request(app).get(`/conversations/${convIdA}`).set('Cookie', cookieB)).status,
     ).toBe(404);
+    const convListB = await request(app).get('/conversations?limit=10').set('Cookie', cookieB);
+    expect(convListB.status).toBe(200);
+    expect(convListB.body).toEqual({ items: [], nextCursor: null });
     expect(
       (
         await request(app)
