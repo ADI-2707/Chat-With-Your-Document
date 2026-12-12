@@ -22,6 +22,11 @@ import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, conversationsApi, documentsApi } from '@/lib/api';
+import {
+  TopbarActionsPortal,
+  TopbarTitlePortal,
+  useTopbarSlot,
+} from '@/components/layout/TopbarSlotContext';
 import { streamChatQuestion } from '@/lib/sse';
 import { Composer } from './Composer';
 import { DocScopePicker, MessageList, type ChatMessageItem } from './MessageList';
@@ -38,6 +43,7 @@ export function ChatWorkspace({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const topbarSlot = useTopbarSlot();
 
   const [question, setQuestion] = useState('');
   const [scopeIds, setScopeIds] = useState<string[]>(() => (initialDocId ? [initialDocId] : []));
@@ -368,54 +374,83 @@ export function ChatWorkspace({
     }
   }
 
+  const scopeBadgeLabel =
+    scopeIds.length === 0
+      ? readyDocs.length === 1
+        ? '1 doc'
+        : `${readyDocs.length} docs`
+      : `${scopeIds.length} scoped`;
+
+  const headerTitle = (
+    <>
+      <h1 className="truncate text-[length:var(--text-h3)] font-semibold text-(--color-text)">
+        {convQuery.data?.conversation.title ?? 'New conversation'}
+      </h1>
+      {readyDocs.length > 0 ? (
+        <Badge variant="neutral" className="hidden shrink-0 sm:inline-flex">
+          {scopeBadgeLabel}
+        </Badge>
+      ) : null}
+    </>
+  );
+
+  const headerActions = (
+    <>
+      <Link
+        href="/library"
+        aria-label="Upload doc"
+        className="inline-flex h-9 items-center gap-1.5 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-2.5 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) sm:px-3"
+      >
+        <UploadIcon />
+        <span className="hidden sm:inline">Upload doc</span>
+      </Link>
+      {conversationId ? (
+        <UiLock locked={isStreaming}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Delete chat"
+            disabled={isStreaming}
+            onClick={() => setDeleteOpen(true)}
+            className="px-2 hover:bg-(--color-danger-soft) hover:text-(--color-danger) sm:px-3"
+          >
+            <span className="hidden sm:inline">Delete chat</span>
+            <span className="sm:hidden">Delete</span>
+          </Button>
+        </UiLock>
+      ) : null}
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label={panelOpen ? 'Hide sources' : 'Show sources'}
+        onClick={() => setPanelOpen((p) => !p)}
+        className="px-2.5 sm:px-3"
+      >
+        <SourcesIcon />
+        <span className="hidden sm:inline">{panelOpen ? 'Hide sources' : 'Show sources'}</span>
+        {activeCitations.length > 0 ? (
+          <span className="rounded-full bg-(--color-brand-soft) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-(--color-brand-text)">
+            {activeCitations.length}
+          </span>
+        ) : null}
+      </Button>
+    </>
+  );
+
   return (
     <div className="flex h-full min-h-0">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-2.5 sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <h1 className="truncate text-[length:var(--text-h3)] font-semibold text-(--color-text)">
-              {convQuery.data?.conversation.title ?? 'New conversation'}
-            </h1>
-            {readyDocs.length > 0 ? (
-              <Badge variant="neutral" className="hidden shrink-0 sm:inline-flex">
-                {scopeIds.length === 0 ? `${readyDocs.length} docs` : `${scopeIds.length} scoped`}
-              </Badge>
-            ) : null}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/library"
-              className="inline-flex h-9 items-center gap-1.5 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)"
-            >
-              <UploadIcon />
-              <span className="hidden sm:inline">Upload doc</span>
-              <span className="sm:hidden">Upload</span>
-            </Link>
-            {conversationId ? (
-              <UiLock locked={isStreaming}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isStreaming}
-                  onClick={() => setDeleteOpen(true)}
-                  className="hover:bg-(--color-danger-soft) hover:text-(--color-danger)"
-                >
-                  Delete chat
-                </Button>
-              </UiLock>
-            ) : null}
-            <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
-              <SourcesIcon className="hidden sm:inline" />
-              <span>{panelOpen ? 'Hide sources' : 'Show sources'}</span>
-              {activeCitations.length > 0 ? (
-                <span className="rounded-full bg-(--color-brand-soft) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-(--color-brand-text)">
-                  {activeCitations.length}
-                </span>
-              ) : null}
-            </Button>
-          </div>
-        </header>
+        {topbarSlot ? (
+          <>
+            <TopbarTitlePortal>{headerTitle}</TopbarTitlePortal>
+            <TopbarActionsPortal>{headerActions}</TopbarActionsPortal>
+          </>
+        ) : (
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-2.5 sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">{headerTitle}</div>
+            <div className="flex shrink-0 items-center gap-2">{headerActions}</div>
+          </header>
+        )}
 
         <div
           ref={scrollContainerRef}

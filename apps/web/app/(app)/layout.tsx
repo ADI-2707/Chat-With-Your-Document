@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { toast } from '@/components/ui/Toast';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { AppTopbar } from '@/components/layout/AppTopbar';
+import { TopbarSlotProvider } from '@/components/layout/TopbarSlotContext';
 import { authApi, conversationsApi, registerUnauthorizedHandler } from '@/lib/api';
 
 const SIDEBAR_STORAGE_KEY = 'lens_sidebar_collapsed';
@@ -113,16 +114,18 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
         onSignOut={() => logoutMutation.mutate()}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <AppTopbar
-          user={meQuery.data?.user}
-          loadingUser={meQuery.isLoading}
-          signingOut={logoutMutation.isPending}
-          onOpenMobileMenu={() => setMobileOpen(true)}
-          onSignOut={() => logoutMutation.mutate()}
-        />
-        <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
-      </div>
+      <TopbarSlotProvider>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <AppTopbar
+            user={meQuery.data?.user}
+            loadingUser={meQuery.isLoading}
+            signingOut={logoutMutation.isPending}
+            onOpenMobileMenu={() => setMobileOpen(true)}
+            onSignOut={() => logoutMutation.mutate()}
+          />
+          <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+        </div>
+      </TopbarSlotProvider>
     </div>
   );
 }
