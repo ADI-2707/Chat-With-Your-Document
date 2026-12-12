@@ -2,12 +2,12 @@ import {
   ApiErrorBodySchema,
   ERROR_MESSAGES,
   type ConversationDetail,
-  type ConversationSummary,
   type DeleteAccountInput,
   type DocumentDetail,
   type DocumentListItem,
   type ErrorCode,
   type LoginInput,
+  type PaginatedConversations,
   type SignupInput,
   type UploadMode,
   type UploadResponse,
@@ -192,7 +192,17 @@ export const documentsApi = {
 };
 
 export const conversationsApi = {
-  list: () => apiFetch<ConversationSummary[]>('/conversations'),
+  list: (params?: { cursor?: string | null; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set('limit', String(params.limit));
+    }
+    if (params?.cursor) {
+      search.set('cursor', params.cursor);
+    }
+    const qs = search.toString();
+    return apiFetch<PaginatedConversations>(`/conversations${qs ? `?${qs}` : ''}`);
+  },
   create: () => apiFetch<{ id: string }>('/conversations', { method: 'POST', body: '{}' }),
   get: (id: string) => apiFetch<ConversationDetail>(`/conversations/${id}`),
   remove: (id: string) => apiFetch<void>(`/conversations/${id}`, { method: 'DELETE' }),

@@ -36,7 +36,7 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations'],
-    queryFn: conversationsApi.list,
+    queryFn: () => conversationsApi.list(),
     enabled: Boolean(meQuery.data?.user),
   });
 
@@ -112,7 +112,7 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
             </div>
           ) : (
             <ul className="space-y-0.5">
-              {(conversationsQuery.data ?? []).map((conv) => {
+              {(conversationsQuery.data?.items ?? []).map((conv) => {
                 const active = pathname === `/chat/${conv.id}`;
                 return (
                   <li key={conv.id}>
