@@ -315,3 +315,16 @@ export const documentSummaries = pgTable(
     }).onDelete('cascade'),
   ],
 );
+
+export const authRateLimits = pgTable(
+  'auth_rate_limits',
+  {
+    key: text('key').primaryKey(),
+    scope: text('scope').notNull(),
+    failCount: integer('fail_count').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastFailedAt: timestamp('last_failed_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('auth_rate_limits_expires_at_idx').on(table.expiresAt)],
+);

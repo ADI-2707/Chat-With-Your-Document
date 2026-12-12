@@ -43,6 +43,13 @@
       "when": 1797045701180,
       "tag": "0005_user_names",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797054995237,
+      "tag": "0006_auth_rate_limits",
+      "breakpoints": true
     }
   ]
 }
