@@ -67,13 +67,24 @@ export function evaluateEvidenceGate(params: {
     };
   }
 
+  const topDocId = params.scoredCandidates[0]?.documentId;
   const minRelativeScore = Math.max(minScore, bestScore * 0.35);
   const aboveFloor = params.scoredCandidates.filter((c) => c.rerankScore >= minScore);
   const relativeSelected = aboveFloor.filter((c) => c.rerankScore >= minRelativeScore);
-  const minCount = Math.min(3, aboveFloor.length, config.RAG_TOP_K);
-  const selected = (
-    relativeSelected.length >= minCount ? relativeSelected : aboveFloor.slice(0, minCount)
-  ).slice(0, config.RAG_TOP_K);
+  const sameDocFloor = topDocId ? aboveFloor.filter((c) => c.documentId === topDocId) : aboveFloor;
+  const minCount = Math.min(3, sameDocFloor.length, config.RAG_TOP_K);
+  const selectedIds = new Set(relativeSelected.map((c) => c.chunkId));
+  const padded = [...relativeSelected];
+  for (const candidate of sameDocFloor) {
+    if (padded.length >= minCount) {
+      break;
+    }
+    if (!selectedIds.has(candidate.chunkId)) {
+      selectedIds.add(candidate.chunkId);
+      padded.push(candidate);
+    }
+  }
+  const selected = padded.slice(0, config.RAG_TOP_K);
 
   return {
     pass: true,

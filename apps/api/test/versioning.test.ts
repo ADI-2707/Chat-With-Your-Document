@@ -41,6 +41,8 @@ describe('Atomic document versioning and ingestion pipeline', () => {
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.2.0.1')
       .send({
+        firstName: 'Version',
+        lastName: 'Tester',
         email: `version-${Date.now()}@example.test`,
         password: 'versioning-password-123',
       });
@@ -157,6 +159,8 @@ describe('Atomic document versioning and ingestion pipeline', () => {
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.2.0.2')
       .send({
+        firstName: 'Scanned',
+        lastName: 'Tester',
         email: `scanned-${Date.now()}@example.test`,
         password: 'scanned-password-123',
       });

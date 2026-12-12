@@ -4,16 +4,18 @@ import {
   type CitationDto,
   type ClosestPassageDto,
   type ConversationDetail,
-  type ConversationSummary,
   type MessageDto,
+  type PaginatedConversations,
+  type PaginatedMessages,
   type SseFinalEvent,
   type SseSourceItem,
   type UnverifiedSentence,
 } from '@lens/shared';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { withUser } from '../db/client.js';
+import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { withUser, type Tx } from '../db/client.js';
 import { citations, conversations, documents, messages } from '../db/schema.js';
 import { AppError } from '../http/errors.js';
+import { decodeTimestampCursor, encodeTimestampCursor } from '../http/pagination.js';
 import { logger } from '../log.js';
 import { verifyGeneratedAnswer } from '../rag/citations.js';
 import { evaluateEvidenceGate, toClosestPassages } from '../rag/gate.js';
@@ -33,20 +35,44 @@ import {
 import { rerankCandidates } from '../rag/rerank.js';
 import { buildRetrievalQuery, retrieveCandidates } from '../rag/retrieve.js';
 
-export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+export async function listConversations(
+  userId: string,
+  params: { limit?: number; cursor?: string } = {},
+): Promise<PaginatedConversations> {
+  const limit = params.limit ?? 20;
+  const cursor = params.cursor ? decodeTimestampCursor(params.cursor) : null;
+
   return withUser(userId, async (tx) => {
+    const whereClause = cursor
+      ? and(
+          eq(conversations.userId, userId),
+          or(
+            lt(conversations.updatedAt, cursor.timestamp),
+            and(eq(conversations.updatedAt, cursor.timestamp), lt(conversations.id, cursor.id)),
+          ),
+        )
+      : eq(conversations.userId, userId);
+
     const rows = await tx
       .select()
       .from(conversations)
-      .where(eq(conversations.userId, userId))
-      .orderBy(desc(conversations.updatedAt));
+      .where(whereClause)
+      .orderBy(desc(conversations.updatedAt), desc(conversations.id))
+      .limit(limit + 1);
 
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    }));
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const lastRow = pageRows[pageRows.length - 1];
+
+    return {
+      items: pageRows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      nextCursor: hasMore && lastRow ? encodeTimestampCursor(lastRow.updatedAt, lastRow.id) : null,
+    };
   });
 }
 
@@ -63,9 +89,77 @@ export async function createConversation(userId: string): Promise<{ id: string }
   });
 }
 
+async function hydrateMessagesWithCitations(
+  tx: Tx,
+  userId: string,
+  msgRows: Array<typeof messages.$inferSelect>,
+): Promise<MessageDto[]> {
+  const msgIds = msgRows.map((m) => m.id);
+  const citationByMsg = new Map<string, CitationDto[]>();
+
+  if (msgIds.length > 0) {
+    const citRows = await tx
+      .select({
+        id: citations.id,
+        messageId: citations.messageId,
+        marker: citations.marker,
+        documentId: citations.documentId,
+        versionId: citations.versionId,
+        chunkId: citations.chunkId,
+        documentTitle: citations.documentTitle,
+        versionNo: citations.versionNo,
+        pageFrom: citations.pageFrom,
+        pageTo: citations.pageTo,
+        snippet: citations.snippet,
+        currentVersionId: documents.currentVersionId,
+      })
+      .from(citations)
+      .leftJoin(documents, eq(citations.documentId, documents.id))
+      .where(and(eq(citations.userId, userId), inArray(citations.messageId, msgIds)))
+      .orderBy(asc(citations.marker));
+
+    for (const row of citRows) {
+      const list = citationByMsg.get(row.messageId) ?? [];
+      const superseded = Boolean(
+        row.documentId &&
+        row.versionId &&
+        row.currentVersionId &&
+        row.currentVersionId !== row.versionId,
+      );
+      list.push({
+        id: row.id,
+        marker: row.marker,
+        documentId: row.documentId,
+        versionId: row.versionId,
+        chunkId: row.chunkId,
+        documentTitle: row.documentTitle,
+        versionNo: row.versionNo,
+        pageFrom: row.pageFrom,
+        pageTo: row.pageTo,
+        snippet: row.snippet,
+        superseded,
+      });
+      citationByMsg.set(row.messageId, list);
+    }
+  }
+
+  return msgRows.map((m) => ({
+    id: m.id,
+    role: m.role,
+    kind: m.kind,
+    content: m.content,
+    scopeDocumentIds: m.scopeDocumentIds,
+    citations: citationByMsg.get(m.id) ?? [],
+    unverifiedSentences: m.unverifiedSentences,
+    closestPassages: m.closestPassages,
+    createdAt: m.createdAt.toISOString(),
+  }));
+}
+
 export async function getConversationDetail(
   userId: string,
   conversationId: string,
+  params: { limit?: number } = {},
 ): Promise<ConversationDetail> {
   return withUser(userId, async (tx) => {
     const [conv] = await tx
@@ -78,72 +172,45 @@ export async function getConversationDetail(
       throw new AppError(404, 'NOT_FOUND', ERROR_MESSAGES.NOT_FOUND);
     }
 
+    if (params.limit !== undefined) {
+      const rowsDesc = await tx
+        .select()
+        .from(messages)
+        .where(and(eq(messages.conversationId, conv.id), eq(messages.userId, userId)))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(params.limit + 1);
+
+      const hasMore = rowsDesc.length > params.limit;
+      const pageDesc = hasMore ? rowsDesc.slice(0, params.limit) : rowsDesc;
+      const oldestInPage = pageDesc[pageDesc.length - 1];
+      const mappedMessages = await hydrateMessagesWithCitations(
+        tx,
+        userId,
+        [...pageDesc].reverse(),
+      );
+
+      return {
+        conversation: {
+          id: conv.id,
+          title: conv.title,
+          createdAt: conv.createdAt.toISOString(),
+          updatedAt: conv.updatedAt.toISOString(),
+        },
+        messages: mappedMessages,
+        nextCursor:
+          hasMore && oldestInPage
+            ? encodeTimestampCursor(oldestInPage.createdAt, oldestInPage.id)
+            : null,
+      };
+    }
+
     const msgRows = await tx
       .select()
       .from(messages)
       .where(and(eq(messages.conversationId, conv.id), eq(messages.userId, userId)))
-      .orderBy(asc(messages.createdAt));
+      .orderBy(asc(messages.createdAt), asc(messages.id));
 
-    const msgIds = msgRows.map((m) => m.id);
-    const citationByMsg = new Map<string, CitationDto[]>();
-
-    if (msgIds.length > 0) {
-      const citRows = await tx
-        .select({
-          id: citations.id,
-          messageId: citations.messageId,
-          marker: citations.marker,
-          documentId: citations.documentId,
-          versionId: citations.versionId,
-          chunkId: citations.chunkId,
-          documentTitle: citations.documentTitle,
-          versionNo: citations.versionNo,
-          pageFrom: citations.pageFrom,
-          pageTo: citations.pageTo,
-          snippet: citations.snippet,
-          currentVersionId: documents.currentVersionId,
-        })
-        .from(citations)
-        .leftJoin(documents, eq(citations.documentId, documents.id))
-        .where(and(eq(citations.userId, userId), inArray(citations.messageId, msgIds)))
-        .orderBy(asc(citations.marker));
-
-      for (const row of citRows) {
-        const list = citationByMsg.get(row.messageId) ?? [];
-        const superseded = Boolean(
-          row.documentId &&
-          row.versionId &&
-          row.currentVersionId &&
-          row.currentVersionId !== row.versionId,
-        );
-        list.push({
-          id: row.id,
-          marker: row.marker,
-          documentId: row.documentId,
-          versionId: row.versionId,
-          chunkId: row.chunkId,
-          documentTitle: row.documentTitle,
-          versionNo: row.versionNo,
-          pageFrom: row.pageFrom,
-          pageTo: row.pageTo,
-          snippet: row.snippet,
-          superseded,
-        });
-        citationByMsg.set(row.messageId, list);
-      }
-    }
-
-    const mappedMessages: MessageDto[] = msgRows.map((m) => ({
-      id: m.id,
-      role: m.role,
-      kind: m.kind,
-      content: m.content,
-      scopeDocumentIds: m.scopeDocumentIds,
-      citations: citationByMsg.get(m.id) ?? [],
-      unverifiedSentences: m.unverifiedSentences,
-      closestPassages: m.closestPassages,
-      createdAt: m.createdAt.toISOString(),
-    }));
+    const mappedMessages = await hydrateMessagesWithCitations(tx, userId, msgRows);
 
     return {
       conversation: {
@@ -153,6 +220,59 @@ export async function getConversationDetail(
         updatedAt: conv.updatedAt.toISOString(),
       },
       messages: mappedMessages,
+      nextCursor: null,
+    };
+  });
+}
+
+export async function listConversationMessages(
+  userId: string,
+  conversationId: string,
+  params: { limit?: number; before?: string } = {},
+): Promise<PaginatedMessages> {
+  const limit = params.limit ?? 30;
+  const cursor = params.before ? decodeTimestampCursor(params.before) : null;
+
+  return withUser(userId, async (tx) => {
+    const [conv] = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+      .limit(1);
+
+    if (!conv) {
+      throw new AppError(404, 'NOT_FOUND', ERROR_MESSAGES.NOT_FOUND);
+    }
+
+    const whereClause = cursor
+      ? and(
+          eq(messages.conversationId, conv.id),
+          eq(messages.userId, userId),
+          or(
+            lt(messages.createdAt, cursor.timestamp),
+            and(eq(messages.createdAt, cursor.timestamp), lt(messages.id, cursor.id)),
+          ),
+        )
+      : and(eq(messages.conversationId, conv.id), eq(messages.userId, userId));
+
+    const rowsDesc = await tx
+      .select()
+      .from(messages)
+      .where(whereClause)
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(limit + 1);
+
+    const hasMore = rowsDesc.length > limit;
+    const pageDesc = hasMore ? rowsDesc.slice(0, limit) : rowsDesc;
+    const oldestInPage = pageDesc[pageDesc.length - 1];
+    const items = await hydrateMessagesWithCitations(tx, userId, [...pageDesc].reverse());
+
+    return {
+      items,
+      nextCursor:
+        hasMore && oldestInPage
+          ? encodeTimestampCursor(oldestInPage.createdAt, oldestInPage.id)
+          : null,
     };
   });
 }

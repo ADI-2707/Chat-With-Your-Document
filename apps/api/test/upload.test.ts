@@ -32,7 +32,12 @@ describe('Document upload, validation, and job claiming', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', `10.1.0.${ipSuffix}`)
-      .send({ email, password: 'upload-test-password-123' });
+      .send({
+        firstName: 'Upload',
+        lastName: 'Tester',
+        email,
+        password: 'upload-test-password-123',
+      });
     expect(res.status).toBe(201);
     createdUserIds.push(res.body.user.id as string);
     return extractCookie(res.headers['set-cookie']);
@@ -126,5 +131,49 @@ describe('Document upload, validation, and job claiming', () => {
     if (claimed2) {
       await completeJob(claimed2.id);
     }
+  });
+
+  it('paginates documents via GET /documents/page and rejects invalid cursors', async () => {
+    const cookie = await signupUser('2');
+
+    const createdDocIds: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const content = Buffer.from(`# Document ${i}\n\nUnique content ${i}.\n`, 'utf8');
+      const res = await request(app)
+        .post('/documents')
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .field('mode', 'new_document')
+        .attach('file', content, `Doc_${i}.md`);
+      expect(res.status).toBe(202);
+      createdDocIds.push(res.body.documentId as string);
+    }
+
+    const page1 = await request(app).get('/documents/page?limit=2').set('Cookie', cookie);
+    expect(page1.status).toBe(200);
+    expect(page1.body.items).toHaveLength(2);
+    expect(typeof page1.body.nextCursor).toBe('string');
+
+    const page2 = await request(app)
+      .get(`/documents/page?limit=2&cursor=${encodeURIComponent(page1.body.nextCursor as string)}`)
+      .set('Cookie', cookie);
+    expect(page2.status).toBe(200);
+    expect(page2.body.items).toHaveLength(1);
+    expect(page2.body.nextCursor).toBeNull();
+
+    const collected = [
+      ...(page1.body.items as Array<{ id: string }>).map((d) => d.id),
+      ...(page2.body.items as Array<{ id: string }>).map((d) => d.id),
+    ];
+    expect(new Set(collected).size).toBe(3);
+    for (const id of createdDocIds) {
+      expect(collected).toContain(id);
+    }
+
+    const badCursor = await request(app)
+      .get('/documents/page?limit=2&cursor=invalid')
+      .set('Cookie', cookie);
+    expect(badCursor.status).toBe(400);
+    expect(badCursor.body.error.code).toBe('VALIDATION');
   });
 });

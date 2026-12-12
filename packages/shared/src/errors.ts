@@ -14,6 +14,7 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'VERSION_NOT_FAILED',
   'EMAIL_MISMATCH',
+  'INVALID_PASSWORD',
   'PDF_ENCRYPTED',
   'PDF_CORRUPT',
   'TOO_MANY_PAGES',
@@ -40,6 +41,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
   VERSION_NOT_FAILED: 'Only failed versions can be retried.',
   EMAIL_MISMATCH: 'The entered email does not match your account email.',
+  INVALID_PASSWORD: 'Current password is incorrect.',
   PDF_ENCRYPTED: 'This PDF is password-protected and cannot be read.',
   PDF_CORRUPT: 'This PDF appears damaged or unreadable.',
   TOO_MANY_PAGES: 'This PDF exceeds the 300-page limit.',
@@ -54,6 +56,7 @@ export const ApiErrorBodySchema = z.object({
     code: ErrorCodeSchema,
     message: z.string(),
     requestId: z.string().optional(),
+    retryAfterSeconds: z.number().int().positive().optional(),
   }),
 });
 

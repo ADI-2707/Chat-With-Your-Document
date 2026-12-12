@@ -4,14 +4,16 @@ import {
   MAX_TOTAL_BYTES_PER_USER,
   type DocumentDetail,
   type DocumentListItem,
+  type PaginatedDocuments,
   type UploadMode,
   type UploadResponse,
   type VersionSummary,
 } from '@lens/shared';
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { withUser, type Tx } from '../db/client.js';
 import { citations, documentVersions, documents, jobs, messages } from '../db/schema.js';
 import { AppError } from '../http/errors.js';
+import { decodeTimestampCursor, encodeTimestampCursor } from '../http/pagination.js';
 import {
   computeSha256,
   detectValidatedFileType,
@@ -36,78 +38,122 @@ function toVersionSummary(row: typeof documentVersions.$inferSelect): VersionSum
   };
 }
 
+async function hydrateDocumentListItems(
+  tx: Tx,
+  docs: Array<typeof documents.$inferSelect>,
+): Promise<DocumentListItem[]> {
+  if (docs.length === 0) {
+    return [];
+  }
+
+  const docIds = docs.map((d) => d.id);
+  const versions = await tx
+    .select({
+      id: documentVersions.id,
+      userId: documentVersions.userId,
+      documentId: documentVersions.documentId,
+      versionNo: documentVersions.versionNo,
+      originalName: documentVersions.originalName,
+      mimeType: documentVersions.mimeType,
+      byteSize: documentVersions.byteSize,
+      sha256: documentVersions.sha256,
+      pageCount: documentVersions.pageCount,
+      status: documentVersions.status,
+      errorCode: documentVersions.errorCode,
+      warnings: documentVersions.warnings,
+      outline: documentVersions.outline,
+      createdAt: documentVersions.createdAt,
+      readyAt: documentVersions.readyAt,
+    })
+    .from(documentVersions)
+    .where(inArray(documentVersions.documentId, docIds))
+    .orderBy(desc(documentVersions.versionNo));
+
+  const versionsByDoc = new Map<string, VersionSummary[]>();
+  for (const ver of versions) {
+    const summary: VersionSummary = {
+      id: ver.id,
+      versionNo: ver.versionNo,
+      originalName: ver.originalName,
+      mimeType: ver.mimeType,
+      byteSize: ver.byteSize,
+      status: ver.status,
+      pageCount: ver.pageCount,
+      errorCode: ver.errorCode,
+      warnings: ver.warnings,
+      createdAt: ver.createdAt.toISOString(),
+      readyAt: ver.readyAt ? ver.readyAt.toISOString() : null,
+    };
+    const list = versionsByDoc.get(ver.documentId) ?? [];
+    list.push(summary);
+    versionsByDoc.set(ver.documentId, list);
+  }
+
+  return docs.map((doc) => {
+    const docVersions = versionsByDoc.get(doc.id) ?? [];
+    const currentVersion = doc.currentVersionId
+      ? (docVersions.find((v) => v.id === doc.currentVersionId) ?? null)
+      : null;
+    const latestVersion = docVersions[0] ?? null;
+    const processingVersion =
+      latestVersion && latestVersion.id !== doc.currentVersionId ? latestVersion : null;
+
+    return {
+      id: doc.id,
+      title: doc.title,
+      currentVersion,
+      processingVersion,
+      updatedAt: doc.updatedAt.toISOString(),
+    };
+  });
+}
+
 export async function listDocuments(userId: string): Promise<DocumentListItem[]> {
   return withUser(userId, async (tx) => {
     const docs = await tx
       .select()
       .from(documents)
       .where(eq(documents.userId, userId))
-      .orderBy(desc(documents.updatedAt));
+      .orderBy(desc(documents.updatedAt), desc(documents.id));
 
-    if (docs.length === 0) {
-      return [];
-    }
+    return hydrateDocumentListItems(tx, docs);
+  });
+}
 
-    const docIds = docs.map((d) => d.id);
-    const versions = await tx
-      .select({
-        id: documentVersions.id,
-        userId: documentVersions.userId,
-        documentId: documentVersions.documentId,
-        versionNo: documentVersions.versionNo,
-        originalName: documentVersions.originalName,
-        mimeType: documentVersions.mimeType,
-        byteSize: documentVersions.byteSize,
-        sha256: documentVersions.sha256,
-        pageCount: documentVersions.pageCount,
-        status: documentVersions.status,
-        errorCode: documentVersions.errorCode,
-        warnings: documentVersions.warnings,
-        outline: documentVersions.outline,
-        createdAt: documentVersions.createdAt,
-        readyAt: documentVersions.readyAt,
-      })
-      .from(documentVersions)
-      .where(inArray(documentVersions.documentId, docIds))
-      .orderBy(desc(documentVersions.versionNo));
+export async function listDocumentsPage(
+  userId: string,
+  params: { limit?: number; cursor?: string } = {},
+): Promise<PaginatedDocuments> {
+  const limit = params.limit ?? 20;
+  const cursor = params.cursor ? decodeTimestampCursor(params.cursor) : null;
 
-    const versionsByDoc = new Map<string, VersionSummary[]>();
-    for (const ver of versions) {
-      const summary: VersionSummary = {
-        id: ver.id,
-        versionNo: ver.versionNo,
-        originalName: ver.originalName,
-        mimeType: ver.mimeType,
-        byteSize: ver.byteSize,
-        status: ver.status,
-        pageCount: ver.pageCount,
-        errorCode: ver.errorCode,
-        warnings: ver.warnings,
-        createdAt: ver.createdAt.toISOString(),
-        readyAt: ver.readyAt ? ver.readyAt.toISOString() : null,
-      };
-      const list = versionsByDoc.get(ver.documentId) ?? [];
-      list.push(summary);
-      versionsByDoc.set(ver.documentId, list);
-    }
+  return withUser(userId, async (tx) => {
+    const whereClause = cursor
+      ? and(
+          eq(documents.userId, userId),
+          or(
+            lt(documents.updatedAt, cursor.timestamp),
+            and(eq(documents.updatedAt, cursor.timestamp), lt(documents.id, cursor.id)),
+          ),
+        )
+      : eq(documents.userId, userId);
 
-    return docs.map((doc) => {
-      const docVersions = versionsByDoc.get(doc.id) ?? [];
-      const currentVersion = doc.currentVersionId
-        ? (docVersions.find((v) => v.id === doc.currentVersionId) ?? null)
-        : null;
-      const latestVersion = docVersions[0] ?? null;
-      const processingVersion =
-        latestVersion && latestVersion.id !== doc.currentVersionId ? latestVersion : null;
+    const rows = await tx
+      .select()
+      .from(documents)
+      .where(whereClause)
+      .orderBy(desc(documents.updatedAt), desc(documents.id))
+      .limit(limit + 1);
 
-      return {
-        id: doc.id,
-        title: doc.title,
-        currentVersion,
-        processingVersion,
-        updatedAt: doc.updatedAt.toISOString(),
-      };
-    });
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const lastRow = pageRows[pageRows.length - 1];
+    const items = await hydrateDocumentListItems(tx, pageRows);
+
+    return {
+      items,
+      nextCursor: hasMore && lastRow ? encodeTimestampCursor(lastRow.updatedAt, lastRow.id) : null,
+    };
   });
 }
 

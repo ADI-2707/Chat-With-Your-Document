@@ -1,13 +1,16 @@
 import {
   ApiErrorBodySchema,
   ERROR_MESSAGES,
+  type ChangePasswordInput,
   type ConversationDetail,
-  type ConversationSummary,
   type DeleteAccountInput,
   type DocumentDetail,
   type DocumentListItem,
   type ErrorCode,
   type LoginInput,
+  type PaginatedConversations,
+  type PaginatedDocuments,
+  type PaginatedMessages,
   type SignupInput,
   type UploadMode,
   type UploadResponse,
@@ -18,12 +21,20 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId?: string;
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, code: string, message: string, requestId?: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId?: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -75,6 +86,11 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
+    const rawHeader = response.headers.get('Retry-After');
+    const headerRetry = rawHeader ? Number.parseInt(rawHeader, 10) : NaN;
+    const headerRetrySeconds =
+      Number.isFinite(headerRetry) && headerRetry > 0 ? headerRetry : undefined;
+
     const parsedErr = ApiErrorBodySchema.safeParse(parsedJson);
     if (parsedErr.success) {
       const code = parsedErr.data.error.code;
@@ -84,9 +100,16 @@ export async function apiFetch<T>(
         code,
         parsedErr.data.error.message || fallbackMsg,
         parsedErr.data.error.requestId,
+        parsedErr.data.error.retryAfterSeconds ?? headerRetrySeconds,
       );
     }
-    throw new ApiError(response.status, 'INTERNAL', ERROR_MESSAGES.INTERNAL);
+    throw new ApiError(
+      response.status,
+      'INTERNAL',
+      ERROR_MESSAGES.INTERNAL,
+      undefined,
+      headerRetrySeconds,
+    );
   }
 
   return parsedJson as T;
@@ -111,12 +134,25 @@ export const authApi = {
 };
 
 export const accountApi = {
+  changePassword: (input: ChangePasswordInput) =>
+    apiFetch<void>('/account/password', { method: 'POST', body: JSON.stringify(input) }),
   deleteAccount: (input: DeleteAccountInput) =>
     apiFetch<void>('/account', { method: 'DELETE', body: JSON.stringify(input) }),
 };
 
 export const documentsApi = {
   list: () => apiFetch<DocumentListItem[]>('/documents'),
+  listPage: (params?: { cursor?: string | null; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set('limit', String(params.limit));
+    }
+    if (params?.cursor) {
+      search.set('cursor', params.cursor);
+    }
+    const qs = search.toString();
+    return apiFetch<PaginatedDocuments>(`/documents/page${qs ? `?${qs}` : ''}`);
+  },
   get: (id: string) => apiFetch<DocumentDetail>(`/documents/${id}`),
   rename: (id: string, title: string) =>
     apiFetch<DocumentDetail>(`/documents/${id}`, {
@@ -192,8 +228,32 @@ export const documentsApi = {
 };
 
 export const conversationsApi = {
-  list: () => apiFetch<ConversationSummary[]>('/conversations'),
+  list: (params?: { cursor?: string | null; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set('limit', String(params.limit));
+    }
+    if (params?.cursor) {
+      search.set('cursor', params.cursor);
+    }
+    const qs = search.toString();
+    return apiFetch<PaginatedConversations>(`/conversations${qs ? `?${qs}` : ''}`);
+  },
   create: () => apiFetch<{ id: string }>('/conversations', { method: 'POST', body: '{}' }),
-  get: (id: string) => apiFetch<ConversationDetail>(`/conversations/${id}`),
+  get: (id: string, params?: { limit?: number }) => {
+    const qs = params?.limit !== undefined ? `?limit=${params.limit}` : '';
+    return apiFetch<ConversationDetail>(`/conversations/${id}${qs}`);
+  },
+  listMessages: (id: string, params?: { before?: string | null; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set('limit', String(params.limit));
+    }
+    if (params?.before) {
+      search.set('before', params.before);
+    }
+    const qs = search.toString();
+    return apiFetch<PaginatedMessages>(`/conversations/${id}/messages${qs ? `?${qs}` : ''}`);
+  },
   remove: (id: string) => apiFetch<void>(`/conversations/${id}`, { method: 'DELETE' }),
 };

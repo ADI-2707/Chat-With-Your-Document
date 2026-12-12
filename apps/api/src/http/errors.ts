@@ -7,11 +7,18 @@ import { logger } from '../log.js';
 export class AppError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, code: ErrorCode, message?: string) {
+  constructor(
+    status: number,
+    code: ErrorCode,
+    message?: string,
+    options?: { retryAfterSeconds?: number },
+  ) {
     super(message ?? ERROR_MESSAGES[code]);
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
   }
 }
 
@@ -24,11 +31,17 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   const requestId = getRequestId(req);
 
   if (err instanceof AppError) {
+    if (err.retryAfterSeconds !== undefined) {
+      res.setHeader('Retry-After', String(err.retryAfterSeconds));
+    }
     res.status(err.status).json({
       error: {
         code: err.code,
         message: err.message,
         requestId,
+        ...(err.retryAfterSeconds !== undefined
+          ? { retryAfterSeconds: err.retryAfterSeconds }
+          : {}),
       },
     });
     return;

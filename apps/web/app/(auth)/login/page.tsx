@@ -5,10 +5,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/Toast';
+import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { UiLock } from '@/components/ui/UiLock';
+import { formatLockDuration, useLockCountdown } from '@/components/ui/useLockCountdown';
 import { ApiError, authApi } from '@/lib/api';
 
 function LoginForm() {
@@ -20,9 +23,13 @@ function LoginForm() {
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { remainingSeconds, isLockedOut, startCooldown, clearCooldown } = useLockCountdown();
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (isLockedOut) {
+      return;
+    }
     setFormError(null);
     setFieldErrors({});
 
@@ -44,6 +51,7 @@ function LoginForm() {
     setSubmitting(true);
     try {
       const data = await authApi.login(parsed.data);
+      clearCooldown();
       queryClient.setQueryData(['me'], data);
       const nextParam = searchParams.get('next');
       const safeTarget =
@@ -53,7 +61,12 @@ function LoginForm() {
       router.push(safeTarget);
     } catch (err) {
       if (err instanceof ApiError) {
-        setFormError(err.message);
+        if (err.retryAfterSeconds !== undefined) {
+          startCooldown(err.retryAfterSeconds);
+          setFormError(null);
+        } else {
+          setFormError(err.message);
+        }
       } else {
         toast.error('Unable to sign in right now.');
       }
@@ -62,8 +75,12 @@ function LoginForm() {
     }
   }
 
+  const activeError = isLockedOut
+    ? `Too many failed attempts. Try again in ${formatLockDuration(remainingSeconds)}.`
+    : formError;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-(--color-bg) px-4 py-12">
+    <div className="flex min-h-dvh items-center justify-center bg-(--color-bg) px-(--gutter-mobile) py-8 sm:px-(--gutter-tablet) sm:py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="inline-flex items-baseline gap-2">
@@ -82,42 +99,36 @@ function LoginForm() {
           </p>
         </div>
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {formError ? (
-              <div
-                role="alert"
-                className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-              >
-                {formError}
-              </div>
-            ) : null}
+        <Card className="p-5 sm:p-6">
+          {activeError ? <Alert className="mb-4">{activeError}</Alert> : null}
+          <UiLock locked={submitting || isLockedOut}>
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <Input
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={fieldErrors.email}
+              />
 
-            <Input
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={fieldErrors.email}
-            />
+              <Input
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                error={fieldErrors.password}
+              />
 
-            <Input
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={fieldErrors.password}
-            />
-
-            <Button type="submit" loading={submitting} className="w-full">
-              Sign in
-            </Button>
-          </form>
+              <Button type="submit" loading={submitting} disabled={isLockedOut} className="w-full">
+                {isLockedOut ? `Locked (${formatLockDuration(remainingSeconds)})` : 'Sign in'}
+              </Button>
+            </form>
+          </UiLock>
         </Card>
 
         <p className="text-center text-[length:var(--text-small)] text-(--color-text-secondary)">

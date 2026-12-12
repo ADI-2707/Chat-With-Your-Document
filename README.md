@@ -90,6 +90,7 @@ Browser ──▶ Next.js 16 (apps/web, :3000)
 | 11  | **Opaque DB sessions (SHA-256) + Argon2id (OWASP parameters)**                                         | One DB read per request; instant revocation and timing-safe checks                                        |
 | 12  | **Same-origin Next.js `/api/*` rewrite proxy**                                                         | One extra local hop; eliminates CORS surface and enables first-party `SameSite=Lax` cookies               |
 | 13  | **Lazy Outline + Centroid-MMR summarization + `document_summaries` version cache**                     | Long docs summarize sampled key sections rather than every page; keeps usage at <= 1 LLM call per version |
+| 14  | **Default to All documents with per-message optional narrowing (searchable popover >5 docs)**          | Slight cross-doc noise risk mitigated by relative-score filtering; avoids forcing manual file picking     |
 
 ## 6. Evaluation Results (`eval/RESULTS.md`)
 

@@ -69,6 +69,8 @@ export const answerKindEnum = pgEnum('answer_kind', [
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: citext('email').notNull().unique(),
+  firstName: text('first_name').notNull().default(''),
+  lastName: text('last_name').notNull().default(''),
   passwordHash: text('password_hash').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -312,4 +314,17 @@ export const documentSummaries = pgTable(
       name: 'document_summaries_document_user_fk',
     }).onDelete('cascade'),
   ],
+);
+
+export const authRateLimits = pgTable(
+  'auth_rate_limits',
+  {
+    key: text('key').primaryKey(),
+    scope: text('scope').notNull(),
+    failCount: integer('fail_count').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastFailedAt: timestamp('last_failed_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('auth_rate_limits_expires_at_idx').on(table.expiresAt)],
 );

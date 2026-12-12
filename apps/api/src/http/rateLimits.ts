@@ -30,23 +30,9 @@ export const globalLimiter = rateLimit({
 export const signupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: RATE_LIMITS.signupPerHour,
+  skipFailedRequests: true,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  handler: rateLimitHandler,
-});
-
-export const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: RATE_LIMITS.loginPer15Min,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  keyGenerator: (req: Request) => {
-    const rawEmail =
-      req.body && typeof req.body === 'object' && 'email' in req.body
-        ? String((req.body as { email?: unknown }).email ?? '').toLowerCase()
-        : '';
-    return `${ipKeyGenerator(req.ip ?? '127.0.0.1')}:${rawEmail}`;
-  },
   handler: rateLimitHandler,
 });
 

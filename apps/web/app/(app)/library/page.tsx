@@ -1,16 +1,19 @@
 'use client';
 
 import type { UploadMode } from '@lens/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { toast } from 'sonner';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
+import { toast } from '@/components/ui/Toast';
 import { DocumentRow } from '@/components/library/DocumentRow';
 import { UploadDropzone } from '@/components/library/UploadDropzone';
 import { VersionPrompt, type VersionCandidate } from '@/components/library/VersionPrompt';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { SectionLabel } from '@/components/ui/SectionLabel';
-import { Skeleton } from '@/components/ui/Spinner';
+import { DocumentIcon } from '@/components/ui/icons';
+import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { ApiError, documentsApi } from '@/lib/api';
+
+const DOCUMENTS_PAGE_SIZE = 15;
 
 export default function LibraryPage() {
   const queryClient = useQueryClient();
@@ -19,11 +22,14 @@ export default function LibraryPage() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [candidate, setCandidate] = useState<VersionCandidate | null>(null);
 
-  const docsQuery = useQuery({
-    queryKey: ['documents'],
-    queryFn: documentsApi.list,
+  const docsQuery = useInfiniteQuery({
+    queryKey: ['documents-page'],
+    queryFn: ({ pageParam }) =>
+      documentsApi.listPage({ limit: DOCUMENTS_PAGE_SIZE, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
     refetchInterval: (query) => {
-      const items = query.state.data ?? [];
+      const items = (query.state.data?.pages ?? []).flatMap((page) => page.items);
       const hasActiveJob = items.some(
         (d) =>
           d.currentVersion?.status === 'queued' ||
@@ -34,6 +40,13 @@ export default function LibraryPage() {
       return hasActiveJob ? 2000 : false;
     },
   });
+
+  async function invalidateDocumentQueries() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['documents-page'] }),
+      queryClient.invalidateQueries({ queryKey: ['documents'] }),
+    ]);
+  }
 
   async function executeUpload(file: File, mode: UploadMode, documentId?: string) {
     setUploading(true);
@@ -48,7 +61,7 @@ export default function LibraryPage() {
       setPendingFile(null);
       setCandidate(null);
       toast.success('Document queued for indexing.');
-      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+      await invalidateDocumentQueries();
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.message);
@@ -64,7 +77,7 @@ export default function LibraryPage() {
     mutationFn: ({ id, title }: { id: string; title: string }) => documentsApi.rename(id, title),
     onSuccess: async () => {
       toast.success('Document renamed.');
-      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+      await invalidateDocumentQueries();
     },
     onError: (err) => {
       toast.error(err instanceof ApiError ? err.message : 'Rename failed.');
@@ -76,7 +89,7 @@ export default function LibraryPage() {
       documentsApi.retry(id, versionId),
     onSuccess: async () => {
       toast.success('Re-queued document version.');
-      await queryClient.invalidateQueries({ queryKey: ['documents'] });
+      await invalidateDocumentQueries();
     },
     onError: (err) => {
       toast.error(err instanceof ApiError ? err.message : 'Retry failed.');
@@ -88,7 +101,7 @@ export default function LibraryPage() {
     onSuccess: async () => {
       toast.success('Document and derived answers permanently deleted.');
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['documents'] }),
+        invalidateDocumentQueries(),
         queryClient.invalidateQueries({ queryKey: ['conversations'] }),
       ]);
     },
@@ -97,17 +110,25 @@ export default function LibraryPage() {
     },
   });
 
-  const docs = docsQuery.data ?? [];
+  const docs = useMemo(
+    () => (docsQuery.data?.pages ?? []).flatMap((page) => page.items),
+    [docsQuery.data],
+  );
+
+  const handleLoadMore = useCallback(() => {
+    if (docsQuery.hasNextPage && !docsQuery.isFetchingNextPage) {
+      void docsQuery.fetchNextPage();
+    }
+  }, [docsQuery]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-8">
+    <div className="mx-auto max-w-(--container-max-library) space-y-6 px-(--gutter-mobile) py-6 sm:px-(--gutter-tablet) sm:py-8 lg:px-(--gutter-desktop)">
       <div>
-        <SectionLabel number="01" label="Library" />
-        <h1 className="mt-1 text-[length:var(--text-h1)] font-semibold text-(--color-text)">
+        <h1 className="text-[length:var(--text-h1)] font-semibold text-(--color-text)">
           Your documents
         </h1>
         <p className="mt-1 text-[length:var(--text-small)] text-(--color-text-secondary)">
-          Files are parsed and embedded privately. Only the latest ready version answers questions.
+          Files are parsed and embedded privately. Only the latest version answers questions.
         </p>
       </div>
 
@@ -119,39 +140,44 @@ export default function LibraryPage() {
 
       <div aria-live="polite" className="space-y-3">
         {docsQuery.isLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
+          <div className="space-y-3" data-testid="library-docs-skeleton">
+            <Skeleton variant="card" className="h-24 w-full" />
+            <Skeleton variant="card" className="h-24 w-full" />
           </div>
         ) : docs.length === 0 ? (
           <EmptyState
-            icon={
-              <svg
-                className="h-10 w-10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              >
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                <path d="M14 2v6h6" />
-              </svg>
-            }
+            icon={<DocumentIcon />}
             title="No documents uploaded yet"
             description="Upload a PDF, Word document, or Markdown file above to start asking grounded questions."
           />
         ) : (
-          docs.map((doc) => (
-            <DocumentRow
-              key={doc.id}
-              doc={doc}
-              onRename={(id, title) => renameMutation.mutate({ id, title })}
-              onRetry={(id, versionId) => retryMutation.mutate({ id, versionId })}
-              onDelete={(id) => deleteMutation.mutate(id)}
-              busyDelete={deleteMutation.isPending}
-              busyRetry={retryMutation.isPending}
+          <>
+            {docs.map((doc) => (
+              <DocumentRow
+                key={doc.id}
+                doc={doc}
+                onRename={(id, title) => renameMutation.mutate({ id, title })}
+                onRetry={(id, versionId) => retryMutation.mutate({ id, versionId })}
+                onDelete={(id) => deleteMutation.mutate(id)}
+                busyDelete={deleteMutation.isPending}
+                busyRetry={retryMutation.isPending}
+                busyRename={renameMutation.isPending}
+              />
+            ))}
+            <InfiniteScrollSentinel
+              hasMore={Boolean(docsQuery.hasNextPage)}
+              loading={docsQuery.isFetchingNextPage}
+              onLoadMore={handleLoadMore}
+              testId="library-docs-sentinel"
+              loadingTestId="library-docs-loading-more"
+              skeleton={
+                <div className="space-y-3">
+                  <Skeleton variant="card" className="h-24 w-full" />
+                  <Skeleton variant="card" className="h-24 w-full" />
+                </div>
+              }
             />
-          ))
+          </>
         )}
       </div>
 

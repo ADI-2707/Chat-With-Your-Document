@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  MAX_NAME_LENGTH,
   MAX_QUESTION_LENGTH,
   MAX_SCOPE_DOCUMENTS,
   MAX_TITLE_LENGTH,
@@ -9,10 +10,14 @@ import {
 
 export const EmailSchema = z.string().trim().toLowerCase().email().max(254);
 
+export const NameSchema = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+
 export const PasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
 
 export const SignupInputSchema = z
   .object({
+    firstName: NameSchema,
+    lastName: NameSchema,
     email: EmailSchema,
     password: PasswordSchema,
   })
@@ -30,9 +35,21 @@ export const DeleteAccountInputSchema = z.object({
   confirmEmail: EmailSchema,
 });
 
+export const ChangePasswordInputSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    newPassword: PasswordSchema,
+  })
+  .refine((val) => val.newPassword !== val.currentPassword, {
+    message: 'New password must be different from your current password.',
+    path: ['newPassword'],
+  });
+
 export const UserSchema = z.object({
   id: z.string().uuid(),
   email: z.string(),
+  firstName: z.string(),
+  lastName: z.string(),
 });
 
 export const AuthResponseSchema = z.object({
@@ -189,9 +206,43 @@ export const ConversationSummarySchema = z.object({
   updatedAt: z.string(),
 });
 
+export const CursorQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().min(1).max(512).optional(),
+});
+
+export const ListConversationsQuerySchema = CursorQuerySchema;
+
+export const ListDocumentsQuerySchema = CursorQuerySchema;
+
+export const ListMessagesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+  before: z.string().min(1).max(512).optional(),
+});
+
+export const ConversationDetailQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+export const PaginatedConversationsSchema = z.object({
+  items: z.array(ConversationSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const PaginatedDocumentsSchema = z.object({
+  items: z.array(DocumentListItemSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const PaginatedMessagesSchema = z.object({
+  items: z.array(MessageSchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const ConversationDetailSchema = z.object({
   conversation: ConversationSummarySchema,
   messages: z.array(MessageSchema),
+  nextCursor: z.string().nullable().optional(),
 });
 
 export const SendMessageSchema = z.object({
@@ -211,6 +262,7 @@ export const HealthResponseSchema = z.object({
 export type SignupInput = z.infer<typeof SignupInputSchema>;
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 export type DeleteAccountInput = z.infer<typeof DeleteAccountInputSchema>;
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>;
 export type UserDto = z.infer<typeof UserSchema>;
 export type VersionStatus = z.infer<typeof VersionStatusSchema>;
 export type DocumentWarning = z.infer<typeof DocumentWarningSchema>;
@@ -225,6 +277,12 @@ export type UnverifiedSentence = z.infer<typeof UnverifiedSentenceSchema>;
 export type ClosestPassageDto = z.infer<typeof ClosestPassageSchema>;
 export type MessageDto = z.infer<typeof MessageSchema>;
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
+export type ListConversationsQuery = z.infer<typeof ListConversationsQuerySchema>;
+export type ListDocumentsQuery = z.infer<typeof ListDocumentsQuerySchema>;
+export type ListMessagesQuery = z.infer<typeof ListMessagesQuerySchema>;
+export type PaginatedConversations = z.infer<typeof PaginatedConversationsSchema>;
+export type PaginatedDocuments = z.infer<typeof PaginatedDocumentsSchema>;
+export type PaginatedMessages = z.infer<typeof PaginatedMessagesSchema>;
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;

@@ -2,15 +2,31 @@
 
 import type { CitationDto } from '@lens/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from '@/components/ui/Toast';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { SectionLabel } from '@/components/ui/SectionLabel';
-import { Skeleton } from '@/components/ui/Spinner';
+import {
+  ArrowDownIcon,
+  DocumentIcon,
+  SourcesIcon,
+  SparklesIcon,
+  UploadIcon,
+} from '@/components/ui/icons';
+import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { UiLock } from '@/components/ui/UiLock';
 import { ApiError, conversationsApi, documentsApi } from '@/lib/api';
+import {
+  TopbarActionsPortal,
+  TopbarTitlePortal,
+  useTopbarSlot,
+} from '@/components/layout/TopbarSlotContext';
 import { streamChatQuestion } from '@/lib/sse';
 import { Composer } from './Composer';
 import { DocScopePicker, MessageList, type ChatMessageItem } from './MessageList';
@@ -27,6 +43,7 @@ export function ChatWorkspace({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const topbarSlot = useTopbarSlot();
 
   const [question, setQuestion] = useState('');
   const [scopeIds, setScopeIds] = useState<string[]>(() => (initialDocId ? [initialDocId] : []));
@@ -36,15 +53,25 @@ export function ChatWorkspace({
   const [statusStage, setStatusStage] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
 
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [activeCitations, setActiveCitations] = useState<CitationDto[]>([]);
   const [selectedMarker, setSelectedMarker] = useState<number | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingConversation, setDeletingConversation] = useState(false);
+  const [showJumpButton, setShowJumpButton] = useState(false);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const autoSubmittedRef = useRef(false);
   const hydratedScopeForConvRef = useRef<string | null>(null);
+  const hydratedCursorForConvRef = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const latestQuestionRef = useRef<HTMLDivElement>(null);
+  const bottomAnchorRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
+  const shouldScrollToQuestionRef = useRef(false);
+  const lastScrolledQuestionIdRef = useRef<string | null>(null);
 
   const docsQuery = useQuery({
     queryKey: ['documents'],
@@ -53,19 +80,16 @@ export function ChatWorkspace({
 
   const convQuery = useQuery({
     queryKey: ['conversation', conversationId],
-    queryFn: () => conversationsApi.get(conversationId as string),
+    queryFn: () => conversationsApi.get(conversationId as string, { limit: 30 }),
     enabled: Boolean(conversationId),
-  });
-
-  const newestReadyDoc = (docsQuery.data ?? []).find((d) => d.currentVersion?.status === 'ready');
-  const newestDetailQuery = useQuery({
-    queryKey: ['document', newestReadyDoc?.id],
-    queryFn: () => documentsApi.get(newestReadyDoc?.id as string),
-    enabled: Boolean(newestReadyDoc?.id) && !conversationId,
   });
 
   useEffect(() => {
     if (convQuery.data?.messages) {
+      if (conversationId && hydratedCursorForConvRef.current !== conversationId) {
+        hydratedCursorForConvRef.current = conversationId;
+        setOlderCursor(convQuery.data.nextCursor ?? null);
+      }
       setLocalMessages((prev) => {
         const extrasById = new Map(
           prev.map((m) => [
@@ -76,7 +100,9 @@ export function ChatWorkspace({
             },
           ]),
         );
-        return convQuery.data.messages.map((m) => {
+        const latestIds = new Set(convQuery.data.messages.map((m) => m.id));
+        const olderKept = prev.filter((m) => !m.id.startsWith('temp-') && !latestIds.has(m.id));
+        const hydratedLatest = convQuery.data.messages.map((m) => {
           const extra = extrasById.get(m.id);
           return {
             ...m,
@@ -90,6 +116,7 @@ export function ChatWorkspace({
                 : extra?.unverifiedSentences,
           };
         });
+        return [...olderKept, ...hydratedLatest];
       });
       const lastWithCitations = [...convQuery.data.messages]
         .reverse()
@@ -98,7 +125,7 @@ export function ChatWorkspace({
         setActiveCitations(lastWithCitations.citations);
       }
     }
-  }, [convQuery.data]);
+  }, [convQuery.data, conversationId]);
 
   useEffect(() => {
     if (
@@ -122,19 +149,47 @@ export function ChatWorkspace({
   }, [conversationId, initialDocId, convQuery.data, docsQuery.data]);
 
   const readyDocs = (docsQuery.data ?? []).filter((d) => d.currentVersion?.status === 'ready');
-  const outlineItems = newestDetailQuery.data?.outline ?? [];
-  const preferredOutline = outlineItems.filter((item) => item.level === 2);
-  const starterItems = (preferredOutline.length > 0 ? preferredOutline : outlineItems).filter(
-    (item) => item.text.trim().length > 3,
-  );
-  const summaryPrompt =
-    readyDocs.length === 1 || scopeIds.length === 1
-      ? 'Summarize this document'
-      : 'Summarize my documents';
-  const outlineSuggestions = starterItems
-    .slice(0, 3)
-    .map((item) => `What does "${item.text}" say?`);
-  const suggestedPrompts = [summaryPrompt, ...outlineSuggestions];
+  const isSingleDocScope = readyDocs.length === 1 || scopeIds.length === 1;
+  const suggestedPrompts = isSingleDocScope
+    ? [
+        'Summarize this document',
+        'What are the key takeaways?',
+        'List important dates, numbers, or deadlines',
+      ]
+    : [
+        'Summarize my documents',
+        'What are the key takeaways?',
+        'Compare the main points across documents',
+      ];
+
+  const latestUserMessageId = (() => {
+    for (let i = localMessages.length - 1; i >= 0; i--) {
+      const msg = localMessages[i];
+      if (msg?.role === 'user') {
+        return msg.id;
+      }
+    }
+    return null;
+  })();
+
+  useEffect(() => {
+    if (
+      shouldScrollToQuestionRef.current &&
+      latestUserMessageId &&
+      latestUserMessageId !== lastScrolledQuestionIdRef.current &&
+      latestQuestionRef.current
+    ) {
+      shouldScrollToQuestionRef.current = false;
+      lastScrolledQuestionIdRef.current = latestUserMessageId;
+      latestQuestionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [latestUserMessageId, localMessages.length]);
+
+  useEffect(() => {
+    if (isStreaming && isNearBottomRef.current && bottomAnchorRef.current) {
+      bottomAnchorRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [streamingContent, statusStage, isStreaming]);
 
   useEffect(() => {
     if (
@@ -152,6 +207,49 @@ export function ChatWorkspace({
     void submitQuestion(initialPrompt, targetScope);
   }, [conversationId, initialDocId, initialPrompt, readyDocs, isStreaming, scopeIds]);
 
+  function handleMessagesScroll() {
+    const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    const nearBottom = distanceFromBottom < 120;
+    isNearBottomRef.current = nearBottom;
+    setShowJumpButton(!nearBottom && localMessages.length > 0);
+  }
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!conversationId || !olderCursor || loadingOlder) {
+      return;
+    }
+    setLoadingOlder(true);
+    const container = scrollContainerRef.current;
+    const prevScrollHeight = container?.scrollHeight ?? 0;
+    try {
+      const page = await conversationsApi.listMessages(conversationId, {
+        limit: 30,
+        before: olderCursor,
+      });
+      setLocalMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id));
+        const olderUnique = page.items.filter((m) => !existingIds.has(m.id));
+        return [...olderUnique, ...prev];
+      });
+      setOlderCursor(page.nextCursor);
+      if (container) {
+        window.requestAnimationFrame(() => {
+          const nextHeight = container.scrollHeight;
+          container.scrollTop += nextHeight - prevScrollHeight;
+        });
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to load earlier messages.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [conversationId, olderCursor, loadingOlder]);
+
   async function submitQuestion(textOverride?: string, scopeOverride?: string[]) {
     const promptText = (textOverride ?? question).trim();
     if (!promptText || isStreaming) {
@@ -164,6 +262,8 @@ export function ChatWorkspace({
     setStreamingContent('');
     setStreamingCitations([]);
     setStatusStage('searching');
+    isNearBottomRef.current = true;
+    setShowJumpButton(false);
 
     let targetConversationId = conversationId;
     try {
@@ -181,6 +281,7 @@ export function ChatWorkspace({
         citations: [],
         createdAt: new Date().toISOString(),
       };
+      shouldScrollToQuestionRef.current = true;
       setLocalMessages((prev) => [...prev, optimisticUserMsg]);
 
       const controller = new AbortController();
@@ -273,107 +374,197 @@ export function ChatWorkspace({
     }
   }
 
-  return (
-    <div className="flex h-screen">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-(--color-border) bg-(--color-surface) px-6 py-3">
-          <div className="min-w-0">
-            <SectionLabel number="02" label="Ask" />
-            <h1 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
-              {convQuery.data?.conversation.title ?? 'New conversation'}
-            </h1>
-          </div>
-          <div className="flex items-center gap-2">
-            {conversationId ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={isStreaming}
-                onClick={() => setDeleteOpen(true)}
-              >
-                Delete chat
-              </Button>
-            ) : null}
-            <Button variant="secondary" size="sm" onClick={() => setPanelOpen((p) => !p)}>
-              {panelOpen ? 'Hide sources' : 'Show sources'}
-            </Button>
-          </div>
-        </header>
+  const scopeBadgeLabel =
+    scopeIds.length === 0
+      ? readyDocs.length === 1
+        ? '1 doc'
+        : `${readyDocs.length} docs`
+      : `${scopeIds.length} scoped`;
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto max-w-[760px] space-y-6">
+  const headerTitle = (
+    <>
+      <h1 className="truncate text-[length:var(--text-h3)] font-semibold text-(--color-text)">
+        {convQuery.data?.conversation.title ?? 'New conversation'}
+      </h1>
+      {readyDocs.length > 0 ? (
+        <Badge variant="neutral" className="hidden shrink-0 sm:inline-flex">
+          {scopeBadgeLabel}
+        </Badge>
+      ) : null}
+    </>
+  );
+
+  const headerActions = (
+    <>
+      <Link
+        href="/library"
+        aria-label="Upload doc"
+        className="inline-flex h-9 items-center gap-1.5 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-2.5 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) sm:px-3"
+      >
+        <UploadIcon />
+        <span className="hidden sm:inline">Upload doc</span>
+      </Link>
+      {conversationId ? (
+        <UiLock locked={isStreaming}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Delete chat"
+            disabled={isStreaming}
+            onClick={() => setDeleteOpen(true)}
+            className="px-2 hover:bg-(--color-danger-soft) hover:text-(--color-danger) sm:px-3"
+          >
+            <span className="hidden sm:inline">Delete chat</span>
+            <span className="sm:hidden">Delete</span>
+          </Button>
+        </UiLock>
+      ) : null}
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label={panelOpen ? 'Hide sources' : 'Show sources'}
+        onClick={() => setPanelOpen((p) => !p)}
+        className="px-2.5 sm:px-3"
+      >
+        <SourcesIcon />
+        <span className="hidden sm:inline">{panelOpen ? 'Hide sources' : 'Show sources'}</span>
+        {activeCitations.length > 0 ? (
+          <span className="rounded-full bg-(--color-brand-soft) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-(--color-brand-text)">
+            {activeCitations.length}
+          </span>
+        ) : null}
+      </Button>
+    </>
+  );
+
+  return (
+    <div className="flex h-full min-h-0">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {topbarSlot ? (
+          <>
+            <TopbarTitlePortal>{headerTitle}</TopbarTitlePortal>
+            <TopbarActionsPortal>{headerActions}</TopbarActionsPortal>
+          </>
+        ) : (
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-2.5 sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">{headerTitle}</div>
+            <div className="flex shrink-0 items-center gap-2">{headerActions}</div>
+          </header>
+        )}
+
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleMessagesScroll}
+          className="relative min-h-0 flex-1 overflow-y-auto px-(--gutter-mobile) py-5 sm:px-(--gutter-tablet) sm:py-6 lg:px-(--gutter-desktop)"
+        >
+          <div className="mx-auto max-w-(--container-max-chat) space-y-6">
             {docsQuery.isLoading || (conversationId && convQuery.isLoading) ? (
               <div className="space-y-4">
-                <Skeleton className="h-16 w-3/4" />
-                <Skeleton className="h-28 w-full" />
+                <div className="flex justify-end">
+                  <Skeleton className="h-12 w-2/3 sm:w-1/2" />
+                </div>
+                <Card className="space-y-3 p-5">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton lines={4} />
+                </Card>
               </div>
             ) : localMessages.length === 0 && streamingContent === null ? (
               readyDocs.length === 0 ? (
                 <EmptyState
-                  icon={
-                    <svg
-                      className="h-10 w-10"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    >
-                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                      <path d="M14 2v6h6" />
-                    </svg>
-                  }
+                  icon={<DocumentIcon />}
                   title="Upload a document to start asking questions"
                   description="Once a document finishes indexing in your library, every answer will cite its exact source."
                   ctaLabel="Open library"
                   ctaHref="/library"
                 />
               ) : (
-                <div className="space-y-4 py-8">
-                  <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
-                    Ask anything in your documents
-                  </h2>
-                  <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-                    Every answer includes clickable source citations, or refuses if the evidence is
-                    missing.
-                  </p>
+                <Card className="space-y-4 p-5 sm:p-7">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-(--radius-md) bg-[image:var(--gradient-vl-blue-orange)] text-white shadow-(--shadow-card)">
+                    <SparklesIcon className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className="text-[length:var(--text-h2)] font-semibold text-(--color-text)">
+                      Ask anything in your documents
+                    </h2>
+                    <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+                      Every answer includes clickable source citations, or refuses if the evidence
+                      is missing.
+                    </p>
+                  </div>
                   {suggestedPrompts.length > 0 ? (
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      {suggestedPrompts.map((prompt) => (
-                        <Button
-                          key={prompt}
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void submitQuestion(prompt)}
-                        >
-                          {prompt}
-                        </Button>
-                      ))}
-                    </div>
+                    <UiLock locked={isStreaming}>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {suggestedPrompts.map((prompt) => (
+                          <Button
+                            key={prompt}
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void submitQuestion(prompt)}
+                            className="h-auto min-h-9 py-1.5 text-left"
+                          >
+                            {prompt}
+                          </Button>
+                        ))}
+                      </div>
+                    </UiLock>
                   ) : null}
-                </div>
+                </Card>
               )
             ) : (
-              <MessageList
-                messages={localMessages}
-                streamingContent={streamingContent}
-                streamingCitations={streamingCitations}
-                statusStage={statusStage}
-                selectedMarker={selectedMarker}
-                onSelectCitation={(cits, marker) => {
-                  setActiveCitations(cits);
-                  setSelectedMarker(marker);
-                  setPanelOpen(true);
-                }}
-              />
+              <>
+                <InfiniteScrollSentinel
+                  hasMore={Boolean(olderCursor) && !convQuery.isLoading}
+                  loading={loadingOlder}
+                  onLoadMore={() => void loadOlderMessages()}
+                  rootRef={scrollContainerRef}
+                  testId="chat-older-messages-sentinel"
+                  loadingTestId="chat-older-messages-loading"
+                  skeleton={
+                    <Card className="space-y-3 p-4">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton lines={3} />
+                    </Card>
+                  }
+                />
+                <MessageList
+                  messages={localMessages}
+                  streamingContent={streamingContent}
+                  streamingCitations={streamingCitations}
+                  statusStage={statusStage}
+                  selectedMarker={selectedMarker}
+                  latestQuestionRef={latestQuestionRef}
+                  onSelectCitation={(cits, marker) => {
+                    setActiveCitations(cits);
+                    setSelectedMarker(marker);
+                    setPanelOpen(true);
+                  }}
+                />
+              </>
             )}
+            <div ref={bottomAnchorRef} className="h-1" />
           </div>
+
+          {showJumpButton ? (
+            <div className="sticky bottom-3 flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => bottomAnchorRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className="rounded-(--radius-pill) shadow-(--shadow-float)"
+              >
+                <ArrowDownIcon />
+                <span>Jump to latest</span>
+              </Button>
+            </div>
+          ) : null}
         </div>
 
-        <div className="border-t border-(--color-border) bg-(--color-bg) px-6 py-4">
-          <div className="mx-auto max-w-[760px] space-y-2.5">
+        <div className="border-t border-(--color-border) bg-(--color-bg) px-(--gutter-mobile) py-3 sm:px-(--gutter-tablet) sm:py-4 lg:px-(--gutter-desktop)">
+          <div className="mx-auto max-w-(--container-max-chat) space-y-2.5">
             <DocScopePicker
               documents={docsQuery.data ?? []}
               selectedIds={scopeIds}
+              locked={isStreaming}
               onChange={setScopeIds}
             />
             <Composer
@@ -397,28 +588,34 @@ export function ChatWorkspace({
 
       <Dialog
         open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
+        onClose={() => {
+          if (!deletingConversation) {
+            setDeleteOpen(false);
+          }
+        }}
         title="Delete conversation permanently?"
       >
-        <div className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Deleting this conversation permanently removes all messages and citations in it. Your
-            uploaded documents stay in your library.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              loading={deletingConversation}
-              onClick={() => void handleDeleteConversation()}
-            >
-              Delete conversation
-            </Button>
+        <UiLock locked={deletingConversation} showOverlay label="Deleting conversation…">
+          <div className="space-y-4">
+            <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+              Deleting this conversation permanently removes all messages and citations in it. Your
+              uploaded documents stay in your library.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setDeleteOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={deletingConversation}
+                onClick={() => void handleDeleteConversation()}
+              >
+                Delete conversation
+              </Button>
+            </div>
           </div>
-        </div>
+        </UiLock>
       </Dialog>
     </div>
   );

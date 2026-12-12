@@ -1,19 +1,15 @@
 'use client';
 
-import {
-  ERROR_MESSAGES,
-  type DocumentListItem,
-  type ErrorCode,
-  type OutlineItem,
-} from '@lens/shared';
+import { ERROR_MESSAGES, type DocumentListItem, type ErrorCode } from '@lens/shared';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
-import { documentsApi } from '@/lib/api';
+import { UiLock } from '@/components/ui/UiLock';
 import { StatusBadge } from './StatusBadge';
 
 function formatBytes(bytes: number): string {
@@ -26,6 +22,23 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatFileType(mimeType: string, originalName: string): string {
+  if (mimeType === 'application/pdf') {
+    return 'PDF';
+  }
+  if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    return 'DOCX';
+  }
+  if (mimeType === 'text/markdown') {
+    return 'MD';
+  }
+  if (mimeType === 'text/plain') {
+    return 'TXT';
+  }
+  const ext = originalName.split('.').pop()?.trim().toUpperCase();
+  return ext && ext.length <= 5 ? ext : 'FILE';
+}
+
 export function DocumentRow({
   doc,
   onRename,
@@ -33,6 +46,7 @@ export function DocumentRow({
   onDelete,
   busyDelete,
   busyRetry,
+  busyRename = false,
 }: {
   doc: DocumentListItem;
   onRename: (id: string, title: string) => void;
@@ -40,42 +54,14 @@ export function DocumentRow({
   onDelete: (id: string) => void;
   busyDelete: boolean;
   busyRetry: boolean;
+  busyRename?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(doc.title);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [outlineOpen, setOutlineOpen] = useState(false);
-  const [outlineLoading, setOutlineLoading] = useState(false);
-  const [outlineError, setOutlineError] = useState(false);
-  const [outlineState, setOutlineState] = useState<{
-    versionId: string;
-    items: OutlineItem[];
-  } | null>(null);
 
   const active = doc.processingVersion ?? doc.currentVersion;
   const warnings = doc.currentVersion?.warnings ?? [];
-  const currentVersionId = doc.currentVersion?.id ?? null;
-
-  async function toggleOutline() {
-    if (outlineOpen) {
-      setOutlineOpen(false);
-      return;
-    }
-    setOutlineOpen(true);
-    if (!currentVersionId || outlineState?.versionId === currentVersionId) {
-      return;
-    }
-    setOutlineLoading(true);
-    setOutlineError(false);
-    try {
-      const detail = await documentsApi.get(doc.id);
-      setOutlineState({ versionId: currentVersionId, items: detail.outline });
-    } catch {
-      setOutlineError(true);
-    } finally {
-      setOutlineLoading(false);
-    }
-  }
 
   function submitRename(event: FormEvent) {
     event.preventDefault();
@@ -93,42 +79,53 @@ export function DocumentRow({
 
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0 flex-1 space-y-1.5">
           {editing ? (
-            <form onSubmit={submitRename} className="flex items-center gap-2">
-              <Input
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                aria-label="Document title"
-                className="h-8 max-w-sm"
-                autoFocus
-              />
-              <Button type="submit" size="sm">
-                Save
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDraftTitle(doc.title);
-                  setEditing(false);
-                }}
-              >
-                Cancel
-              </Button>
-            </form>
+            <UiLock locked={busyRename}>
+              <form onSubmit={submitRename} className="flex items-center gap-2">
+                <Input
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  aria-label="Document title"
+                  className="h-8 max-w-sm"
+                  autoFocus
+                />
+                <Button type="submit" size="sm" loading={busyRename}>
+                  Save
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setDraftTitle(doc.title);
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </form>
+            </UiLock>
           ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="min-w-0 truncate text-[length:var(--text-h3)] font-medium text-(--color-text)">
                 {doc.title}
               </h2>
               {active ? (
-                <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-secondary)">
+                <span className="shrink-0 rounded-(--radius-sm) bg-(--color-surface-muted) px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] font-medium text-(--color-text-secondary)">
+                  {formatFileType(active.mimeType, active.originalName)}
+                </span>
+              ) : null}
+              {active ? (
+                <span className="shrink-0 font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
                   v{active.versionNo}
                 </span>
               ) : null}
-              {active ? <StatusBadge status={active.status} /> : null}
+              {active ? (
+                <span className="shrink-0">
+                  <StatusBadge status={active.status} />
+                </span>
+              ) : null}
             </div>
           )}
 
@@ -157,56 +154,57 @@ export function DocumentRow({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
-          {doc.currentVersion?.status === 'ready' ? (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => void toggleOutline()}>
-                {outlineOpen ? 'Hide outline' : 'Outline'}
-              </Button>
-              <Link
-                href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
-                className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+        <UiLock
+          locked={busyDelete || busyRetry || busyRename}
+          className="border-t border-(--color-border)/60 pt-2.5 sm:shrink-0 sm:border-t-0 sm:pt-0"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {doc.currentVersion?.status === 'ready' ? (
+              <>
+                <Link
+                  href={`/chat?docId=${doc.id}`}
+                  className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+                >
+                  Ask
+                </Link>
+                <Link
+                  href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent('Summarize this document')}`}
+                  className="inline-flex h-8 items-center rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-[length:var(--text-small)] font-medium text-(--color-text) transition-colors hover:bg-(--color-surface-subtle)"
+                >
+                  Summarize
+                </Link>
+              </>
+            ) : null}
+            {active?.status === 'failed' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busyRetry}
+                onClick={() => onRetry(doc.id, active.id)}
               >
-                Summarize
-              </Link>
-            </>
-          ) : null}
-          {active?.status === 'failed' ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={busyRetry}
-              onClick={() => onRetry(doc.id, active.id)}
-            >
-              Retry
+                Retry
+              </Button>
+            ) : null}
+            {!editing ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraftTitle(doc.title);
+                  setEditing(true);
+                }}
+              >
+                Rename
+              </Button>
+            ) : null}
+            <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)}>
+              Delete
             </Button>
-          ) : null}
-          {!editing ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDraftTitle(doc.title);
-                setEditing(true);
-              }}
-            >
-              Rename
-            </Button>
-          ) : null}
-          <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)}>
-            Delete
-          </Button>
-        </div>
+          </div>
+        </UiLock>
       </div>
 
-      {failedErrorText ? (
-        <div
-          role="alert"
-          className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-        >
-          {failedErrorText}
-        </div>
-      ) : null}
+      {failedErrorText ? <Alert>{failedErrorText}</Alert> : null}
 
       {warnings.length > 0 ? (
         <div className="flex flex-wrap gap-2">
@@ -220,70 +218,39 @@ export function DocumentRow({
         </div>
       ) : null}
 
-      {outlineOpen && doc.currentVersion?.status === 'ready' ? (
-        <div className="rounded-(--radius-md) border border-(--color-border) bg-(--color-surface-subtle) px-3 py-2.5 text-[length:var(--text-small)]">
-          {outlineLoading ? (
-            <p className="text-(--color-text-secondary)">Loading outline...</p>
-          ) : outlineError ? (
-            <p className="text-(--color-danger)">Unable to load document outline.</p>
-          ) : (outlineState?.items ?? []).length === 0 ? (
-            <p className="text-(--color-text-secondary)">
-              No section headings detected in this document.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {(outlineState?.items ?? []).map((item, idx) => (
-                <li
-                  key={`${item.level}-${item.text}-${idx}`}
-                  className={item.level >= 2 ? 'pl-4' : ''}
-                >
-                  <Link
-                    href={`/chat?docId=${doc.id}&prompt=${encodeURIComponent(
-                      `What does "${item.text}" say?`,
-                    )}`}
-                    className="inline-flex items-center gap-2 text-(--color-brand-text) hover:underline"
-                  >
-                    <span>{item.text}</span>
-                    {item.page !== undefined ? (
-                      <span className="font-mono text-[length:var(--text-micro)] text-(--color-text-muted)">
-                        p.{item.page}
-                      </span>
-                    ) : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
       <Dialog
         open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
+        onClose={() => {
+          if (!busyDelete) {
+            setConfirmDelete(false);
+          }
+        }}
         title="Delete document permanently?"
       >
-        <div className="space-y-4">
-          <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
-            Deleting <span className="font-medium text-(--color-text)">{doc.title}</span> removes
-            the file, all versions, embeddings, and redacts any chat answers that cited it.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              loading={busyDelete}
-              onClick={() => {
-                onDelete(doc.id);
-                setConfirmDelete(false);
-              }}
-            >
-              Delete document
-            </Button>
+        <UiLock locked={busyDelete} showOverlay label="Deleting document…">
+          <div className="space-y-4">
+            <p className="text-[length:var(--text-small)] text-(--color-text-secondary)">
+              Deleting <span className="font-medium text-(--color-text)">{doc.title}</span> removes
+              the file, all versions, embeddings, and redacts any chat answers that cited it.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={busyDelete}
+                onClick={() => {
+                  onDelete(doc.id);
+                  setConfirmDelete(false);
+                }}
+              >
+                Delete document
+              </Button>
+            </div>
           </div>
-        </div>
+        </UiLock>
       </Dialog>
     </Card>
   );

@@ -53,6 +53,8 @@ export interface AuthenticatedSession {
   user: {
     id: string;
     email: string;
+    firstName: string;
+    lastName: string;
   };
 }
 
@@ -71,6 +73,8 @@ export async function findActiveSession(rawToken: string): Promise<Authenticated
       lastSeenAt: sessions.lastSeenAt,
       userId: users.id,
       email: users.email,
+      firstName: users.firstName,
+      lastName: users.lastName,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
@@ -97,6 +101,8 @@ export async function findActiveSession(rawToken: string): Promise<Authenticated
     user: {
       id: row.userId,
       email: row.email,
+      firstName: row.firstName,
+      lastName: row.lastName,
     },
   };
 }

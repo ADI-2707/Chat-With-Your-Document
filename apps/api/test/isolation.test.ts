@@ -40,7 +40,12 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.5.0.1')
-      .send({ email: `iso-a-${Date.now()}@example.test`, password: 'isolation-password-123' });
+      .send({
+        firstName: 'Iso',
+        lastName: 'Alpha',
+        email: `iso-a-${Date.now()}@example.test`,
+        password: 'isolation-password-123',
+      });
     expect(signupA.status).toBe(201);
     const userA = signupA.body.user.id as string;
     createdUserIds.push(userA);
@@ -50,7 +55,12 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
       .post('/auth/signup')
       .set('Origin', origin)
       .set('X-Forwarded-For', '10.5.0.2')
-      .send({ email: `iso-b-${Date.now()}@example.test`, password: 'isolation-password-123' });
+      .send({
+        firstName: 'Iso',
+        lastName: 'Beta',
+        email: `iso-b-${Date.now()}@example.test`,
+        password: 'isolation-password-123',
+      });
     expect(signupB.status).toBe(201);
     const userB = signupB.body.user.id as string;
     createdUserIds.push(userB);
@@ -79,6 +89,15 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
     const listB = await request(app).get('/documents').set('Cookie', cookieB);
     expect(listB.status).toBe(200);
     expect(listB.body).toEqual([]);
+
+    const pageDocsB = await request(app).get('/documents/page?limit=10').set('Cookie', cookieB);
+    expect(pageDocsB.status).toBe(200);
+    expect(pageDocsB.body).toEqual({ items: [], nextCursor: null });
+
+    expect(
+      (await request(app).get(`/conversations/${convIdA}/messages?limit=10`).set('Cookie', cookieB))
+        .status,
+    ).toBe(404);
 
     expect((await request(app).get(`/documents/${docIdA}`).set('Cookie', cookieB)).status).toBe(
       404,
@@ -110,6 +129,9 @@ describe('Cross-tenant isolation across API and Postgres RLS', () => {
     expect(
       (await request(app).get(`/conversations/${convIdA}`).set('Cookie', cookieB)).status,
     ).toBe(404);
+    const convListB = await request(app).get('/conversations?limit=10').set('Cookie', cookieB);
+    expect(convListB.status).toBe(200);
+    expect(convListB.body).toEqual({ items: [], nextCursor: null });
     expect(
       (
         await request(app)

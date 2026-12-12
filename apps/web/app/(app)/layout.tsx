@@ -1,19 +1,33 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Spinner';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { toast } from '@/components/ui/Toast';
+import { AppSidebar } from '@/components/layout/AppSidebar';
+import { AppTopbar } from '@/components/layout/AppTopbar';
+import { TopbarSlotProvider } from '@/components/layout/TopbarSlotContext';
 import { authApi, conversationsApi, registerUnauthorizedHandler } from '@/lib/api';
-import { cn } from '@/lib/cn';
+
+const SIDEBAR_STORAGE_KEY = 'lens_sidebar_collapsed';
+const CONVERSATIONS_PAGE_SIZE = 20;
 
 export default function AppShellLayout({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved === 'true') {
+        setCollapsed(true);
+      }
+    } catch {
+      setCollapsed(false);
+    }
+  }, []);
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
@@ -34,9 +48,15 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
     }
   }, [meQuery.isError, queryClient, router]);
 
-  const conversationsQuery = useQuery({
+  const conversationsQuery = useInfiniteQuery({
     queryKey: ['conversations'],
-    queryFn: conversationsApi.list,
+    queryFn: ({ pageParam }) =>
+      conversationsApi.list({
+        limit: CONVERSATIONS_PAGE_SIZE,
+        cursor: pageParam,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: Boolean(meQuery.data?.user),
   });
 
@@ -51,116 +71,61 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
     },
   });
 
-  const navItems = [
-    { href: '/library', label: 'Library' },
-    { href: '/chat', label: 'Chats' },
-    { href: '/settings', label: 'Settings' },
-  ];
+  const conversations = useMemo(
+    () => (conversationsQuery.data?.pages ?? []).flatMap((page) => page.items),
+    [conversationsQuery.data],
+  );
+
+  const handleToggleCollapse = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        return next;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleCloseMobile = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
+
+  const handleLoadMore = useCallback(() => {
+    if (conversationsQuery.hasNextPage && !conversationsQuery.isFetchingNextPage) {
+      void conversationsQuery.fetchNextPage();
+    }
+  }, [conversationsQuery]);
 
   return (
-    <div className="flex min-h-screen bg-(--color-bg) text-(--color-text)">
-      <aside className="flex w-[240px] shrink-0 flex-col border-r border-(--color-border) bg-(--color-surface)">
-        <div className="border-b border-(--color-border) p-4">
-          <Link href="/" className="flex flex-col">
-            <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h3)] font-semibold tracking-tight text-(--color-text)">
-              Lens Docs
-            </span>
-            <span className="text-[length:var(--text-micro)] text-(--color-text-secondary)">
-              by ViralLens
-            </span>
-          </Link>
-          <Button
-            className="mt-4 w-full"
-            size="sm"
-            onClick={() => {
-              router.push('/chat');
-            }}
-          >
-            New chat
-          </Button>
+    <div className="flex h-dvh overflow-hidden bg-(--color-bg) text-(--color-text)">
+      <AppSidebar
+        collapsed={collapsed}
+        mobileOpen={mobileOpen}
+        conversations={conversations}
+        loadingInitial={conversationsQuery.isLoading}
+        loadingMore={conversationsQuery.isFetchingNextPage}
+        hasMore={Boolean(conversationsQuery.hasNextPage)}
+        signingOut={logoutMutation.isPending}
+        onToggleCollapse={handleToggleCollapse}
+        onCloseMobile={handleCloseMobile}
+        onLoadMore={handleLoadMore}
+        onSignOut={() => logoutMutation.mutate()}
+      />
+
+      <TopbarSlotProvider>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <AppTopbar
+            user={meQuery.data?.user}
+            loadingUser={meQuery.isLoading}
+            signingOut={logoutMutation.isPending}
+            onOpenMobileMenu={() => setMobileOpen(true)}
+            onSignOut={() => logoutMutation.mutate()}
+          />
+          <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
         </div>
-
-        <nav className="space-y-1 p-3" aria-label="Primary navigation">
-          {navItems.map((item) => {
-            const active =
-              pathname === item.href || (item.href === '/chat' && pathname.startsWith('/chat/'));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  'block rounded-(--radius-md) px-3 py-2 text-[length:var(--text-small)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus)',
-                  active
-                    ? 'bg-(--color-brand-soft) text-(--color-brand-text)'
-                    : 'text-(--color-text-secondary) hover:bg-(--color-surface-muted) hover:text-(--color-text)',
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="flex-1 overflow-y-auto px-3 py-2">
-          <p className="px-3 pb-1 text-[length:var(--text-micro)] font-medium uppercase tracking-[0.08em] text-(--color-text-muted)">
-            Recent chats
-          </p>
-          {conversationsQuery.isLoading ? (
-            <div className="space-y-2 px-3 pt-1">
-              <Skeleton className="h-6 w-full" />
-              <Skeleton className="h-6 w-4/5" />
-            </div>
-          ) : (
-            <ul className="space-y-0.5">
-              {(conversationsQuery.data ?? []).map((conv) => {
-                const active = pathname === `/chat/${conv.id}`;
-                return (
-                  <li key={conv.id}>
-                    <Link
-                      href={`/chat/${conv.id}`}
-                      className={cn(
-                        'block truncate rounded-(--radius-sm) px-3 py-1.5 text-[length:var(--text-small)] transition-colors',
-                        active
-                          ? 'bg-(--color-surface-muted) font-medium text-(--color-text)'
-                          : 'text-(--color-text-secondary) hover:bg-(--color-surface-muted) hover:text-(--color-text)',
-                      )}
-                      title={conv.title}
-                    >
-                      {conv.title}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="border-t border-(--color-border) p-3">
-          {meQuery.isLoading ? (
-            <Skeleton className="h-8 w-full" />
-          ) : meQuery.data?.user ? (
-            <div className="space-y-2">
-              <p
-                className="truncate px-1 text-[length:var(--text-small)] text-(--color-text-secondary)"
-                title={meQuery.data.user.email}
-              >
-                {meQuery.data.user.email}
-              </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                loading={logoutMutation.isPending}
-                onClick={() => logoutMutation.mutate()}
-              >
-                Sign out
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </aside>
-
-      <main className="min-w-0 flex-1">{children}</main>
+      </TopbarSlotProvider>
     </div>
   );
 }

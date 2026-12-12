@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { evaluateEvidenceGate } from '../src/rag/gate.js';
 import type { RerankedCandidate } from '../src/rag/rerank.js';
 
-function makeCandidate(ord: number, rerankScore: number): RerankedCandidate {
+function makeCandidate(
+  ord: number,
+  rerankScore: number,
+  documentId = '11111111-1111-4111-8111-111111111111',
+): RerankedCandidate {
   return {
     chunkId: `00000000-0000-4000-8000-${String(ord).padStart(12, '0')}`,
-    documentId: '11111111-1111-4111-8111-111111111111',
+    documentId,
     documentTitle: 'Notification',
     versionId: '22222222-2222-4222-8222-222222222222',
     versionNo: 1,
@@ -69,6 +73,44 @@ describe('Evidence gate selection and refusal', () => {
     expect(decision.pass).toBe(true);
     if (decision.pass) {
       expect(decision.selected.map((c) => c.pageFrom)).toEqual([1, 2, 3]);
+    }
+  });
+
+  it('excludes weak chunks from unrelated documents when top match is strong', () => {
+    const docA = '11111111-1111-4111-8111-111111111111';
+    const docB = '33333333-3333-4333-8333-333333333333';
+    const decision = evaluateEvidenceGate({
+      hasReadyDocuments: true,
+      scoredCandidates: [
+        makeCandidate(1, 0.95, docA),
+        makeCandidate(2, 0.22, docB),
+        makeCandidate(3, 0.18, docB),
+      ],
+      minScoreOverride: 0.15,
+    });
+
+    expect(decision.pass).toBe(true);
+    if (decision.pass) {
+      expect(decision.selected.map((c) => c.pageFrom)).toEqual([1]);
+    }
+  });
+
+  it('retains strong chunks from other documents for cross-document questions', () => {
+    const docA = '11111111-1111-4111-8111-111111111111';
+    const docB = '33333333-3333-4333-8333-333333333333';
+    const decision = evaluateEvidenceGate({
+      hasReadyDocuments: true,
+      scoredCandidates: [
+        makeCandidate(1, 0.9, docA),
+        makeCandidate(2, 0.65, docB),
+        makeCandidate(3, 0.18, docB),
+      ],
+      minScoreOverride: 0.15,
+    });
+
+    expect(decision.pass).toBe(true);
+    if (decision.pass) {
+      expect(decision.selected.map((c) => c.pageFrom)).toEqual([1, 2]);
     }
   });
 });

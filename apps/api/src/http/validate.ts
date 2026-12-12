@@ -24,3 +24,11 @@ export function validateBody<T>(schema: ZodType<T>) {
     next();
   };
 }
+
+export function parseQuery<T>(schema: ZodType<T>, raw: unknown): T {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    throw parsed.error;
+  }
+  return parsed.data;
+}

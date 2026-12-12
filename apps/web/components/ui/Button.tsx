@@ -9,6 +9,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: 'bg-(--color-brand) text-(--color-on-brand) hover:bg-(--color-brand-hover)',
+        gradient:
+          'bg-[image:var(--gradient-vl-blue-orange)] text-(--color-on-brand) shadow-(--shadow-card) hover:bg-[image:var(--gradient-vl-blue-orange-hover)] hover:shadow-(--shadow-glow-brand)',
         secondary:
           'bg-(--color-surface) text-(--color-text) border border-(--color-border) hover:bg-(--color-surface-muted)',
         ghost:
