@@ -8,7 +8,7 @@ export const MAX_TITLE_LENGTH = 120;
 export const MAX_NAME_LENGTH = 60;
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
-export const APP_VERSION = '0.0.1';
+export const APP_VERSION = '1.1.2'; // x-release-please-version
 
 export const ACCEPTED_MIME_TYPES = [
   'application/pdf',

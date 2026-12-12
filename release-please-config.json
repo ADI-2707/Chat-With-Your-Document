@@ -30,6 +30,10 @@
           "type": "json",
           "path": "eval/package.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "packages/shared/src/limits.ts"
         }
       ]
     }
