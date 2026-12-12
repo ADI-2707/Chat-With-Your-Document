@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   description: 'Chat with your documents. Grounded, cited answers you can trace.',
 };
 
-const themeInitScript = `(function(){try{var t=localStorage.getItem('lens_theme');var r=(t==='light'||t==='dark')?t:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=r;}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem('lens_theme');var r=(t==='system')?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):(t==='dark'?'dark':'light');document.documentElement.dataset.theme=r;}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

@@ -51,7 +51,7 @@ describe('ThemeProvider', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to system and reacts to OS color scheme changes', () => {
+  it('defaults to light even when OS prefers dark and reacts to OS changes when set to system', () => {
     matchesDark = true;
     render(
       <ThemeProvider>
@@ -59,6 +59,11 @@ describe('ThemeProvider', () => {
       </ThemeProvider>,
     );
 
+    expect(screen.getByTestId('theme')).toHaveTextContent('light');
+    expect(screen.getByTestId('resolved')).toHaveTextContent('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set system' }));
     expect(screen.getByTestId('theme')).toHaveTextContent('system');
     expect(screen.getByTestId('resolved')).toHaveTextContent('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
@@ -72,6 +77,19 @@ describe('ThemeProvider', () => {
 
     expect(screen.getByTestId('resolved')).toHaveTextContent('light');
     expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('restores saved preference from localStorage on next mount', () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    render(
+      <ThemeProvider>
+        <ThemeProbe />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId('theme')).toHaveTextContent('dark');
+    expect(screen.getByTestId('resolved')).toHaveTextContent('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('persists explicit light and dark overrides in localStorage', () => {

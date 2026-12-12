@@ -42,18 +42,18 @@ function applyResolvedTheme(resolved: ResolvedTheme) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemePreference>('system');
+  const [theme, setThemeState] = useState<ThemePreference>('light');
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('light');
 
   useEffect(() => {
-    let initial: ThemePreference = 'system';
+    let initial: ThemePreference = 'light';
     try {
       const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (isThemePreference(stored)) {
         initial = stored;
       }
     } catch {
-      initial = 'system';
+      initial = 'light';
     }
     setThemeState(initial);
     const resolved = initial === 'system' ? getSystemTheme() : initial;
@@ -109,7 +109,7 @@ export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
     return {
-      theme: 'system',
+      theme: 'light',
       resolvedTheme: 'light',
       setTheme: () => {},
     };
