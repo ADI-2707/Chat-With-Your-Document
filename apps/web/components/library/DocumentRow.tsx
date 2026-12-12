@@ -3,6 +3,7 @@
 import { ERROR_MESSAGES, type DocumentListItem, type ErrorCode } from '@lens/shared';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -195,14 +196,7 @@ export function DocumentRow({
         </UiLock>
       </div>
 
-      {failedErrorText ? (
-        <div
-          role="alert"
-          className="rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-        >
-          {failedErrorText}
-        </div>
-      ) : null}
+      {failedErrorText ? <Alert>{failedErrorText}</Alert> : null}
 
       {warnings.length > 0 ? (
         <div className="flex flex-wrap gap-2">

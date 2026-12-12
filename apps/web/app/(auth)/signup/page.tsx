@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -113,14 +114,7 @@ export default function SignupPage() {
         </div>
 
         <Card className="p-5 sm:p-6">
-          {activeError ? (
-            <div
-              role="alert"
-              className="mb-4 rounded-(--radius-md) bg-(--color-danger-soft) px-3 py-2 text-[length:var(--text-small)] text-(--color-danger)"
-            >
-              {activeError}
-            </div>
-          ) : null}
+          {activeError ? <Alert className="mb-4">{activeError}</Alert> : null}
           <UiLock locked={submitting || isLockedOut}>
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
