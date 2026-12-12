@@ -196,9 +196,22 @@ export const ConversationSummarySchema = z.object({
   updatedAt: z.string(),
 });
 
-export const ListConversationsQuerySchema = z.object({
+export const CursorQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().min(1).max(512).optional(),
+});
+
+export const ListConversationsQuerySchema = CursorQuerySchema;
+
+export const ListDocumentsQuerySchema = CursorQuerySchema;
+
+export const ListMessagesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+  before: z.string().min(1).max(512).optional(),
+});
+
+export const ConversationDetailQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
 export const PaginatedConversationsSchema = z.object({
@@ -206,9 +219,20 @@ export const PaginatedConversationsSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+export const PaginatedDocumentsSchema = z.object({
+  items: z.array(DocumentListItemSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const PaginatedMessagesSchema = z.object({
+  items: z.array(MessageSchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const ConversationDetailSchema = z.object({
   conversation: ConversationSummarySchema,
   messages: z.array(MessageSchema),
+  nextCursor: z.string().nullable().optional(),
 });
 
 export const SendMessageSchema = z.object({
@@ -243,7 +267,11 @@ export type ClosestPassageDto = z.infer<typeof ClosestPassageSchema>;
 export type MessageDto = z.infer<typeof MessageSchema>;
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
 export type ListConversationsQuery = z.infer<typeof ListConversationsQuerySchema>;
+export type ListDocumentsQuery = z.infer<typeof ListDocumentsQuerySchema>;
+export type ListMessagesQuery = z.infer<typeof ListMessagesQuerySchema>;
 export type PaginatedConversations = z.infer<typeof PaginatedConversationsSchema>;
+export type PaginatedDocuments = z.infer<typeof PaginatedDocumentsSchema>;
+export type PaginatedMessages = z.infer<typeof PaginatedMessagesSchema>;
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;

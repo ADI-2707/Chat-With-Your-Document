@@ -1,5 +1,6 @@
 import {
   ERROR_MESSAGES,
+  ListDocumentsQuerySchema,
   UpdateDocumentTitleSchema,
   UploadModeSchema,
   type UpdateDocumentTitleSchema as _UpdateSchema,
@@ -9,12 +10,13 @@ import { z } from 'zod';
 import { getAuthUser, requireAuth } from '../auth/requireAuth.js';
 import { AppError } from '../http/errors.js';
 import { uploadLimiter } from '../http/rateLimits.js';
-import { parseUuidParam, validateBody } from '../http/validate.js';
+import { parseQuery, parseUuidParam, validateBody } from '../http/validate.js';
 import {
   deleteDocument,
   getDocumentDetail,
   getDocumentVersionFile,
   listDocuments,
+  listDocumentsPage,
   retryFailedVersion,
   updateDocumentTitle,
   uploadDocument,
@@ -38,6 +40,13 @@ export function createDocumentsRouter(): Router {
     const user = getAuthUser(req);
     const docs = await listDocuments(user.id);
     res.status(200).json(docs);
+  });
+
+  router.get('/page', async (req, res) => {
+    const user = getAuthUser(req);
+    const query = parseQuery(ListDocumentsQuerySchema, req.query);
+    const page = await listDocumentsPage(user.id, query);
+    res.status(200).json(page);
   });
 
   router.post('/', uploadLimiter, uploadSingleFile, async (req, res) => {

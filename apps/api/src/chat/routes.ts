@@ -1,6 +1,8 @@
 import {
+  ConversationDetailQuerySchema,
   ERROR_MESSAGES,
   ListConversationsQuerySchema,
+  ListMessagesQuerySchema,
   SendMessageSchema,
   type SendMessageInput,
 } from '@lens/shared';
@@ -14,6 +16,7 @@ import {
   createConversation,
   deleteConversation,
   getConversationDetail,
+  listConversationMessages,
   listConversations,
   runChatTurn,
 } from './service.js';
@@ -44,8 +47,17 @@ export function createConversationsRouter(options: ChatRouterOptions = {}): Rout
   router.get('/:id', async (req, res) => {
     const user = getAuthUser(req);
     const convId = parseUuidParam(req.params.id);
-    const detail = await getConversationDetail(user.id, convId);
+    const query = parseQuery(ConversationDetailQuerySchema, req.query);
+    const detail = await getConversationDetail(user.id, convId, query);
     res.status(200).json(detail);
+  });
+
+  router.get('/:id/messages', async (req, res) => {
+    const user = getAuthUser(req);
+    const convId = parseUuidParam(req.params.id);
+    const query = parseQuery(ListMessagesQuerySchema, req.query);
+    const page = await listConversationMessages(user.id, convId, query);
+    res.status(200).json(page);
   });
 
   router.delete('/:id', async (req, res) => {
