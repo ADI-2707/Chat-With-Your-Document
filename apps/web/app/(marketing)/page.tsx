@@ -143,7 +143,8 @@ export default async function LandingPage() {
                   </Link>
                   <ArrowLink
                     href="#how-it-works"
-                    className="inline-flex min-h-[44px] items-center rounded-(--radius-pill) border border-white/25 bg-white/10 px-5 py-2.5 text-[length:var(--text-micro)] font-semibold uppercase tracking-[0.08em] text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                    tone="light"
+                    className="inline-flex min-h-[44px] items-center rounded-(--radius-pill) border border-white/25 bg-white/10 px-5 py-2.5 text-[length:var(--text-micro)] font-semibold uppercase tracking-[0.08em] backdrop-blur-sm transition-colors hover:bg-white/20"
                   >
                     See how it works
                   </ArrowLink>
@@ -155,7 +156,7 @@ export default async function LandingPage() {
 
         <section
           id="how-it-works"
-          className="mx-auto max-w-(--container-max-marketing) px-(--gutter-mobile) py-14 sm:px-(--gutter-tablet) sm:py-20 lg:px-(--gutter-desktop)"
+          className="scroll-mt-16 mx-auto max-w-(--container-max-marketing) px-(--gutter-mobile) py-14 sm:px-(--gutter-tablet) sm:py-20 lg:px-(--gutter-desktop)"
         >
           <div className="h-1 w-14 rounded-full bg-[image:var(--gradient-vl-blue-orange)]" />
           <h2 className="mt-4 font-[family-name:var(--font-display)] text-[length:var(--text-h1)] font-semibold text-(--color-text)">
@@ -203,7 +204,7 @@ export default async function LandingPage() {
 
         <section
           id="security"
-          className="border-t border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-14 sm:px-(--gutter-tablet) sm:py-20 lg:px-(--gutter-desktop)"
+          className="scroll-mt-16 border-t border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) py-14 sm:px-(--gutter-tablet) sm:py-20 lg:px-(--gutter-desktop)"
         >
           <div className="mx-auto max-w-(--container-max-marketing)">
             <p className="text-[length:var(--text-small)] font-medium text-(--color-text-secondary)">

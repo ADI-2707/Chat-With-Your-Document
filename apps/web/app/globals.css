@@ -139,7 +139,14 @@
     linear-gradient(145deg, #05050a 0%, #09061a 52%, #05050a 100%);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
   * {
     animation: none !important;
     transition: none !important;

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LandingPage from '@/app/(marketing)/page';
 
@@ -36,6 +36,13 @@ describe('LandingPage', () => {
     expect(screen.queryByText('01')).not.toBeInTheDocument();
     const footer = container.querySelector('footer');
     expect(footer?.className).toContain('--gradient-vl-blue-orange');
+
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const ctaLink = screen.getByRole('link', { name: 'See how it works' });
+    expect(ctaLink.className).toContain('text-white');
+    fireEvent.click(ctaLink);
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    scrollSpy.mockRestore();
   });
 
   it('shows Open library CTAs when lens_session cookie is present', async () => {
