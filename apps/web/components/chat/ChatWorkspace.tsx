@@ -11,7 +11,13 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ArrowDownIcon, SourcesIcon, SparklesIcon, UploadIcon } from '@/components/ui/icons';
+import {
+  ArrowDownIcon,
+  DocumentIcon,
+  SourcesIcon,
+  SparklesIcon,
+  UploadIcon,
+} from '@/components/ui/icons';
 import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UiLock } from '@/components/ui/UiLock';
@@ -437,18 +443,7 @@ export function ChatWorkspace({
             ) : localMessages.length === 0 && streamingContent === null ? (
               readyDocs.length === 0 ? (
                 <EmptyState
-                  icon={
-                    <svg
-                      className="h-10 w-10"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    >
-                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                      <path d="M14 2v6h6" />
-                    </svg>
-                  }
+                  icon={<DocumentIcon />}
                   title="Upload a document to start asking questions"
                   description="Once a document finishes indexing in your library, every answer will cite its exact source."
                   ctaLabel="Open library"

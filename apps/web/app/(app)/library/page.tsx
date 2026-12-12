@@ -8,6 +8,7 @@ import { DocumentRow } from '@/components/library/DocumentRow';
 import { UploadDropzone } from '@/components/library/UploadDropzone';
 import { VersionPrompt, type VersionCandidate } from '@/components/library/VersionPrompt';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { DocumentIcon } from '@/components/ui/icons';
 import { InfiniteScrollSentinel } from '@/components/ui/InfiniteScrollSentinel';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ApiError, documentsApi } from '@/lib/api';
@@ -145,18 +146,7 @@ export default function LibraryPage() {
           </div>
         ) : docs.length === 0 ? (
           <EmptyState
-            icon={
-              <svg
-                className="h-10 w-10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              >
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                <path d="M14 2v6h6" />
-              </svg>
-            }
+            icon={<DocumentIcon />}
             title="No documents uploaded yet"
             description="Upload a PDF, Word document, or Markdown file above to start asking grounded questions."
           />
