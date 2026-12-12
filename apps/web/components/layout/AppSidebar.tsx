@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import {
   ChatBubbleIcon,
   CloseIcon,
@@ -134,26 +135,25 @@ export function AppSidebar({
                   </span>
                 </Link>
 
-                <button
-                  type="button"
+                <IconButton
                   onClick={onToggleCollapse}
                   aria-label="Collapse sidebar"
                   aria-expanded={true}
-                  className="hidden h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) transition-colors hover:bg-(--color-surface-muted) hover:text-(--color-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:inline-flex cursor-pointer"
+                  className="hidden lg:inline-flex"
                 >
                   <SidebarCollapseIcon collapsed={false} />
-                </button>
+                </IconButton>
               </>
             )}
 
-            <button
-              type="button"
+            <IconButton
+              variant="dangerGhost"
               onClick={onCloseMobile}
               aria-label="Close navigation"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) transition-colors hover:bg-(--color-danger-soft) hover:text-(--color-danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:hidden cursor-pointer"
+              className="lg:hidden"
             >
               <CloseIcon />
-            </button>
+            </IconButton>
           </div>
 
           <Tooltip content="New chat" side="right" disabled={!isCompact} className="w-full">

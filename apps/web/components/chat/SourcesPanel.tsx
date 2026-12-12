@@ -4,6 +4,7 @@ import type { CitationDto } from '@lens/shared';
 import { useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
+import { IconButton } from '@/components/ui/IconButton';
 import { CloseIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/cn';
 
@@ -69,15 +70,15 @@ export function SourcesPanel({
               </h2>
               {citations.length > 0 ? <Badge variant="processing">{citations.length}</Badge> : null}
             </div>
-            <button
-              type="button"
+            <IconButton
+              variant="dangerGhost"
               onClick={onClose}
               aria-label="Close sources"
-              className="inline-flex h-8 items-center gap-1 rounded-(--radius-sm) px-2 text-[length:var(--text-small)] text-(--color-text-secondary) transition-colors hover:bg-(--color-danger-soft) hover:text-(--color-danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
+              className="w-auto gap-1 rounded-(--radius-sm) px-2 text-[length:var(--text-small)]"
             >
               <CloseIcon />
               <span>Close</span>
-            </button>
+            </IconButton>
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4">

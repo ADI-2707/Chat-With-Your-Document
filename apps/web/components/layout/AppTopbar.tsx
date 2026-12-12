@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import { MenuIcon, SettingsIcon, SignOutIcon } from '@/components/ui/icons';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Tooltip } from '@/components/ui/Tooltip';
@@ -75,14 +76,15 @@ export function AppTopbar({
     <header className="flex h-(--topbar-height) shrink-0 items-center justify-between border-b border-(--color-border) bg-(--color-surface) px-(--gutter-mobile) sm:px-(--gutter-tablet) lg:px-(--gutter-desktop)">
       <div className="flex min-w-0 items-center gap-3">
         <Tooltip content="Open navigation" side="bottom">
-          <button
-            type="button"
+          <IconButton
+            variant="outline"
+            size="md"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) border border-(--color-border) text-(--color-text-secondary) transition-colors hover:bg-(--color-surface-muted) hover:text-(--color-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:hidden cursor-pointer"
+            className="lg:hidden"
           >
             <MenuIcon />
-          </button>
+          </IconButton>
         </Tooltip>
 
         <div className="flex min-w-0 items-center gap-2">
