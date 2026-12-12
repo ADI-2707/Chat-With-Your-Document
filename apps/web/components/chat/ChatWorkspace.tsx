@@ -57,12 +57,6 @@ export function ChatWorkspace({
   const shouldScrollToQuestionRef = useRef(false);
   const lastScrolledQuestionIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
-      setPanelOpen(true);
-    }
-  }, []);
-
   const docsQuery = useQuery({
     queryKey: ['documents'],
     queryFn: documentsApi.list,
