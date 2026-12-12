@@ -130,41 +130,49 @@ export function AppSidebar({
           <div
             className={cn(
               'flex items-center',
-              isCompact ? 'flex-col gap-2' : 'justify-between gap-2',
+              isCompact ? 'justify-center' : 'justify-between gap-2',
             )}
           >
-            <Link
-              href="/"
-              className={cn('flex flex-col', isCompact ? 'items-center' : '')}
-              aria-label="Lens Docs home"
-            >
-              {isCompact ? (
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-(--radius-md) bg-[image:var(--gradient-vl-blue-orange)] font-[family-name:var(--font-display)] text-[length:var(--text-small)] font-bold text-white shadow-(--shadow-card)">
-                  LD
-                </span>
-              ) : (
-                <>
+            {isCompact ? (
+              <Tooltip content="Expand sidebar" side="right">
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  aria-label="Expand sidebar"
+                  aria-expanded={false}
+                  className="group relative inline-flex h-9 w-9 items-center justify-center rounded-(--radius-md) bg-[image:var(--gradient-vl-blue-orange)] font-[family-name:var(--font-display)] text-[length:var(--text-small)] font-bold text-white shadow-(--shadow-card) transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) cursor-pointer"
+                >
+                  <span className="transition-opacity duration-(--duration-fast) group-hover:opacity-0 group-focus-visible:opacity-0">
+                    LD
+                  </span>
+                  <SidebarCollapseIcon
+                    collapsed={true}
+                    className="absolute opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100"
+                  />
+                </button>
+              </Tooltip>
+            ) : (
+              <>
+                <Link href="/" className="flex flex-col" aria-label="Lens Docs home">
                   <span className="font-[family-name:var(--font-display)] text-[length:var(--text-h3)] font-semibold tracking-tight text-(--color-text)">
                     Lens Docs
                   </span>
                   <span className="text-[length:var(--text-micro)] text-(--color-text-secondary)">
                     by ViralLens
                   </span>
-                </>
-              )}
-            </Link>
+                </Link>
 
-            <Tooltip content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
-              <button
-                type="button"
-                onClick={onToggleCollapse}
-                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-expanded={!collapsed}
-                className="hidden h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) transition-colors hover:bg-(--color-surface-muted) hover:text-(--color-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:inline-flex cursor-pointer"
-              >
-                <SidebarCollapseIcon collapsed={collapsed} />
-              </button>
-            </Tooltip>
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  aria-label="Collapse sidebar"
+                  aria-expanded={true}
+                  className="hidden h-8 w-8 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) transition-colors hover:bg-(--color-surface-muted) hover:text-(--color-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-focus) lg:inline-flex cursor-pointer"
+                >
+                  <SidebarCollapseIcon collapsed={false} />
+                </button>
+              </>
+            )}
 
             <button
               type="button"

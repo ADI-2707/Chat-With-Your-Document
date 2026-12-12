@@ -110,7 +110,7 @@ describe('AppShellLayout', () => {
     expect(within(sidebar).getByText(`Version ${APP_VERSION}`)).toBeInTheDocument();
   });
 
-  it('collapses and expands sidebar with custom SVG toggle and tooltip', async () => {
+  it('collapses via button without tooltip and expands when clicking collapsed icon with tooltip', async () => {
     mockConversationsList.mockResolvedValue({ items: [], nextCursor: null });
 
     renderShell();
@@ -118,15 +118,25 @@ describe('AppShellLayout', () => {
     const collapseBtn = await screen.findByRole('button', { name: 'Collapse sidebar' });
     expect(collapseBtn.querySelector('svg')).not.toBeNull();
 
-    fireEvent.mouseEnter(collapseBtn.parentElement as HTMLElement);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Collapse sidebar');
+    fireEvent.mouseEnter(collapseBtn);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.click(collapseBtn);
 
     const expandBtn = await screen.findByRole('button', { name: 'Expand sidebar' });
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByLabelText('Sidebar').className).toContain('--sidebar-width-collapsed');
+    expect(screen.queryByRole('link', { name: 'Lens Docs home' })).not.toBeInTheDocument();
     expect(screen.getByText(`v${APP_VERSION}`)).toBeInTheDocument();
+
+    fireEvent.mouseEnter(expandBtn.parentElement as HTMLElement);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Expand sidebar');
+
+    fireEvent.click(expandBtn);
+    expect(await screen.findByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('paginates sidebar chats with infinite scroll and shows Skeleton while loading next page', async () => {
